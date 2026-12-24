@@ -12,6 +12,7 @@ import {
 } from "@/types/kanz";
 import { convertCurrency, formatMoney } from "@/lib/finance/ledger-engine";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
+import { ModalDialog } from "@/components/ui/ModalDialog";
 import { cn, evaluateSafeMath, todayIsoDate } from "@/lib/utils";
 import type { QuickAddTriggerOptions } from "@/components/layout/AppShell";
 
@@ -54,7 +55,6 @@ export function QuickAddModal({ open, options, onClose }: QuickAddModalProps) {
   const [dueDate, setDueDate] = useState("");
   const [saving, setSaving] = useState(false);
 
-  // إضافة جهة اتصال جديدة بشكل فوري داخل النافذة بدون مغادرتها
   const [inlineContactOpen, setInlineContactOpen] = useState(false);
   const [newContactName, setNewContactName] = useState("");
   const [newContactKind, setNewContactKind] = useState<ContactKind>("individual");
@@ -146,8 +146,6 @@ export function QuickAddModal({ open, options, onClose }: QuickAddModalProps) {
     settings.exchangeRatesToUsd,
   ]);
 
-  if (!open) return null;
-
   const isDebt = type === "debt_given" || type === "debt_received";
   const isTransfer = type === "transfer";
   const presets = currency === "USD" ? PRESETS_USD : PRESETS_IQD;
@@ -230,8 +228,8 @@ export function QuickAddModal({ open, options, onClose }: QuickAddModalProps) {
             ? "تم تحديث الحركة بنجاح"
             : "Transaction updated"
           : isAr
-            ? "تم حفظ الحركة وتشفيرها بنجاح"
-            : "Transaction saved & encrypted"
+            ? "تم حفظ الحركة بنجاح"
+            : "Transaction saved"
       );
       onClose();
     } finally {
@@ -240,47 +238,45 @@ export function QuickAddModal({ open, options, onClose }: QuickAddModalProps) {
   };
 
   const tabs: Array<{ id: TransactionType; label: string; activeClass: string }> = [
-    { id: "expense", label: t.tx.expense, activeClass: "bg-rose-500 text-white shadow-sm shadow-rose-500/30" },
-    { id: "income", label: t.tx.income, activeClass: "bg-emerald-600 text-white shadow-sm shadow-emerald-600/30" },
-    { id: "debt_given", label: t.debts.gaveBtn, activeClass: "bg-amber-600 text-white shadow-sm shadow-amber-600/30" },
-    { id: "debt_received", label: t.debts.receivedBtn, activeClass: "bg-teal-600 text-white shadow-sm shadow-teal-600/30" },
-    { id: "transfer", label: t.tx.transfer, activeClass: "bg-indigo-600 text-white shadow-sm shadow-indigo-600/30" },
+    { id: "expense", label: t.tx.expense, activeClass: "bg-rose-500 text-white shadow-sm" },
+    { id: "income", label: t.tx.income, activeClass: "bg-emerald-600 text-white shadow-sm" },
+    { id: "debt_given", label: isAr ? "أعطيت" : "Gave", activeClass: "bg-amber-600 text-white shadow-sm" },
+    { id: "debt_received", label: isAr ? "استلمت" : "Received", activeClass: "bg-teal-600 text-white shadow-sm" },
+    { id: "transfer", label: t.tx.transfer, activeClass: "bg-indigo-600 text-white shadow-sm" },
   ];
 
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-xs sm:items-center sm:p-4"
-      onClick={onClose}
-    >
-      <div
-        className="animate-kanz-sheet kanz-card max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-[2rem] p-5 sm:rounded-[2rem]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Drag Handle (Mobile) */}
-        <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-[var(--border-subtle)] sm:hidden" />
+  const modalTitle = editTx
+    ? isAr
+      ? "تعديل الحركة المالية"
+      : "Edit Transaction"
+    : t.tx.quickAddTitle;
 
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-base font-bold">
-            {editTx ? (isAr ? "تعديل الحركة المالية" : "Edit Transaction") : t.tx.quickAddTitle}
-          </h2>
+  return (
+    <ModalDialog open={open} onClose={onClose} titleLabel={modalTitle} maxWidthClass="max-w-lg">
+      {/* Fixed Header */}
+      <div className="shrink-0 border-b border-[var(--border-subtle)] px-5 pb-3 pt-4">
+        <div className="mx-auto mb-2.5 h-1.5 w-12 rounded-full bg-[var(--border-subtle)] sm:hidden" />
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-base font-bold">{modalTitle}</h2>
           <button
             type="button"
             onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--bg-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            aria-label={t.common.close}
+            className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--bg-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Transaction Type Pills */}
-        <div className="no-scrollbar mb-4 flex gap-1.5 overflow-x-auto pb-1">
+        {/* Wrapped Responsive Transaction Type Pills — لا قصّ لأي زر على شاشة 390px */}
+        <div className="mt-3 grid grid-cols-3 gap-1.5 sm:grid-cols-5">
           {tabs.map((tab) => (
             <button
               key={tab.id}
               type="button"
               onClick={() => setType(tab.id)}
               className={cn(
-                "shrink-0 rounded-2xl px-3.5 py-2 text-xs font-bold transition active:scale-95",
+                "min-h-[40px] rounded-xl px-2 py-2 text-xs font-bold transition active:scale-95",
                 type === tab.id
                   ? tab.activeClass
                   : "bg-[var(--bg-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -290,205 +286,230 @@ export function QuickAddModal({ open, options, onClose }: QuickAddModalProps) {
             </button>
           ))}
         </div>
+      </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Oversized Live Amount Card */}
-          <div className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/55 p-4">
-            <div className="mb-2 flex items-center justify-between">
-              <label
-                htmlFor="kanz-amount-input"
-                className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-secondary)]"
+      {/* Scrollable Body */}
+      <form id="kanz-quick-add-form" onSubmit={handleSubmit} className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+        {/* Oversized Live Amount Card */}
+        <div className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/55 p-4">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <label
+              htmlFor="kanz-amount-input"
+              className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--text-secondary)]"
+            >
+              <Calculator className="h-3.5 w-3.5 text-emerald-500" />
+              <span>{t.common.amount} (+ - × ÷)</span>
+            </label>
+
+            <select
+              id="kanz-currency-select"
+              aria-label={t.common.currency}
+              value={currency}
+              onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
+              className="min-h-[38px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-1 text-xs font-bold outline-none"
+            >
+              {ALL_CURRENCY_CODES.map((code) => (
+                <option key={code} value={code}>
+                  {code} — {isAr ? CURRENCIES[code].nameAr : CURRENCIES[code].nameEn}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <input
+            id="kanz-amount-input"
+            type="text"
+            inputMode="decimal"
+            dir="ltr"
+            value={amountExpr}
+            onChange={(e) => setAmountExpr(e.target.value)}
+            placeholder="0"
+            className="tabular-nums w-full bg-transparent text-center text-3xl font-bold tracking-tight outline-none placeholder:opacity-30"
+            required
+          />
+
+          {evaluatedAmount !== null && evaluatedAmount > 0 && (
+            <p
+              className="tabular-nums mt-1 text-center text-xs font-bold text-emerald-600 dark:text-emerald-400"
+              dir="ltr"
+            >
+              = {formatMoney(evaluatedAmount, currency, { language: settings.language })}
+            </p>
+          )}
+
+          {/* Wrapped Quick Preset Chips — بدون قصّ على الهاتف */}
+          <div className="mt-3 flex flex-wrap justify-center gap-1.5">
+            {presets.map((val) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => setAmountExpr(String(val))}
+                className="tabular-nums min-h-[36px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-1 text-xs font-bold text-[var(--text-secondary)] transition hover:border-emerald-500 hover:text-emerald-600"
+                dir="ltr"
               >
-                <Calculator className="h-3.5 w-3.5 text-emerald-500" />
-                <span>{t.common.amount} (+ - × ÷)</span>
+                {val.toLocaleString("en-US")}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Contact selector for Debt + Inline Quick Add */}
+        {isDebt && (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label htmlFor="kanz-contact-select" className="text-xs font-semibold text-[var(--text-secondary)]">
+                {t.tx.contact}
               </label>
-
-              <select
-                id="kanz-currency-select"
-                aria-label={t.common.currency}
-                value={currency}
-                onChange={(e) => setCurrency(e.target.value as CurrencyCode)}
-                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 text-xs font-bold outline-none"
+              <button
+                type="button"
+                onClick={() => setInlineContactOpen((v) => !v)}
+                className="inline-flex min-h-[36px] items-center gap-1 px-2 text-xs font-bold text-emerald-600 hover:underline dark:text-emerald-400"
               >
-                {ALL_CURRENCY_CODES.map((code) => (
-                  <option key={code} value={code}>
-                    {CURRENCIES[code].flag} {code}
+                <Plus className="h-3.5 w-3.5" />
+                <span>{isAr ? "إضافة حساب سريع" : "Quick Add"}</span>
+              </button>
+            </div>
+
+            {inlineContactOpen ? (
+              <div className="space-y-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-3">
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setNewContactKind("individual")}
+                    className={cn(
+                      "flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold",
+                      newContactKind === "individual"
+                        ? "bg-emerald-600 text-white"
+                        : "bg-[var(--bg-card)] text-[var(--text-secondary)]"
+                    )}
+                  >
+                    <User className="h-3.5 w-3.5" />
+                    {t.debts.individual}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setNewContactKind("company")}
+                    className={cn(
+                      "flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold",
+                      newContactKind === "company"
+                        ? "bg-amber-600 text-white"
+                        : "bg-[var(--bg-card)] text-[var(--text-secondary)]"
+                    )}
+                  >
+                    <Building2 className="h-3.5 w-3.5" />
+                    {t.debts.company}
+                  </button>
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    aria-label={t.debts.namePlaceholder}
+                    value={newContactName}
+                    onChange={(e) => setNewContactName(e.target.value)}
+                    placeholder={t.debts.namePlaceholder}
+                    className="flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-2 text-xs outline-none focus:border-emerald-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleQuickCreateContact()}
+                    className="min-h-[40px] rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white"
+                  >
+                    {t.common.add}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <select
+                id="kanz-contact-select"
+                value={contactId}
+                onChange={(e) => setContactId(e.target.value)}
+                className="min-h-[44px] w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-emerald-500"
+                required
+              >
+                <option value="">
+                  {isAr ? "-- اختر فرداً أو شركة --" : "-- Select contact --"}
+                </option>
+                {contacts.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name} ({c.kind === "company" ? t.debts.company : t.debts.individual})
                   </option>
                 ))}
               </select>
-            </div>
-
-            <input
-              id="kanz-amount-input"
-              type="text"
-              inputMode="decimal"
-              dir="ltr"
-              value={amountExpr}
-              onChange={(e) => setAmountExpr(e.target.value)}
-              placeholder="0"
-              className="tabular-nums w-full bg-transparent text-center text-3xl font-bold tracking-tight outline-none placeholder:opacity-30"
-              required
-            />
-
-            {evaluatedAmount !== null && evaluatedAmount > 0 && (
-              <p className="tabular-nums mt-1 text-center text-xs font-bold text-emerald-600 dark:text-emerald-400" dir="ltr">
-                = {formatMoney(evaluatedAmount, currency)}
-              </p>
             )}
+          </div>
+        )}
 
-            {/* Quick Tap Amount Presets */}
-            <div className="no-scrollbar mt-3 flex justify-center gap-1.5 overflow-x-auto">
-              {presets.map((val) => (
-                <button
-                  key={val}
-                  type="button"
-                  onClick={() => setAmountExpr(String(val))}
-                  className="tabular-nums shrink-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 text-[11px] font-bold text-[var(--text-secondary)] transition hover:border-emerald-500 hover:text-emerald-600"
-                  dir="ltr"
-                >
-                  {val.toLocaleString("en-US")}
-                </button>
-              ))}
+        {/* Category Visual Icon Grid (2 cols on small screens so labels never clip!) */}
+        {!isDebt && !isTransfer && (
+          <div>
+            <span className="mb-2 block text-xs font-semibold text-[var(--text-secondary)]">
+              {t.tx.category}
+            </span>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {filteredCategories.map((cat) => {
+                const selected = categoryId === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setCategoryId(cat.id)}
+                    className={cn(
+                      "flex min-h-[48px] items-center gap-2 rounded-2xl border p-2.5 text-start transition active:scale-95 sm:flex-col sm:text-center",
+                      selected
+                        ? "border-emerald-500 bg-emerald-500/10"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-muted)]/40 hover:bg-[var(--bg-muted)]"
+                    )}
+                  >
+                    <span
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-white"
+                      style={{ backgroundColor: cat.color }}
+                    >
+                      <CategoryIcon name={cat.icon} className="h-4 w-4" />
+                    </span>
+                    <span className="text-[11px] font-bold leading-tight">
+                      {isAr ? cat.nameAr : cat.nameEn}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
+        )}
 
-          {/* Contact selector for Debt + Inline Quick Add */}
-          {isDebt && (
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <label htmlFor="kanz-contact-select" className="text-xs font-semibold text-[var(--text-secondary)]">
-                  {t.tx.contact}
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setInlineContactOpen((v) => !v)}
-                  className="inline-flex items-center gap-1 text-xs font-bold text-emerald-600 hover:underline dark:text-emerald-400"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>{isAr ? "إضافة سريع" : "Quick Add"}</span>
-                </button>
-              </div>
+        {/* Wallet Selection */}
+        <div className={cn("grid gap-2.5", isTransfer ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1")}>
+          <div>
+            <label htmlFor="kanz-wallet-select" className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
+              {isTransfer ? t.tx.fromWallet : isDebt ? t.debts.linkToWallet : t.tx.wallet}
+            </label>
+            <select
+              id="kanz-wallet-select"
+              value={walletId}
+              onChange={(e) => handleWalletChange(e.target.value)}
+              className="min-h-[44px] w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-emerald-500"
+              required={!isDebt}
+            >
+              {isDebt && <option value="">{t.debts.noWalletLink}</option>}
+              {activeWallets.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name} ({w.currency})
+                </option>
+              ))}
+            </select>
+          </div>
 
-              {inlineContactOpen ? (
-                <div className="space-y-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 p-3">
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setNewContactKind("individual")}
-                      className={cn(
-                        "flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold",
-                        newContactKind === "individual"
-                          ? "bg-emerald-600 text-white"
-                          : "bg-[var(--bg-card)] text-[var(--text-secondary)]"
-                      )}
-                    >
-                      <User className="h-3.5 w-3.5" />
-                      {t.debts.individual}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setNewContactKind("company")}
-                      className={cn(
-                        "flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold",
-                        newContactKind === "company"
-                          ? "bg-amber-600 text-white"
-                          : "bg-[var(--bg-card)] text-[var(--text-secondary)]"
-                      )}
-                    >
-                      <Building2 className="h-3.5 w-3.5" />
-                      {t.debts.company}
-                    </button>
-                  </div>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={newContactName}
-                      onChange={(e) => setNewContactName(e.target.value)}
-                      placeholder={t.debts.namePlaceholder}
-                      className="flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-2 text-xs outline-none focus:border-emerald-500"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => void handleQuickCreateContact()}
-                      className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white"
-                    >
-                      {t.common.add}
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <select
-                  id="kanz-contact-select"
-                  value={contactId}
-                  onChange={(e) => setContactId(e.target.value)}
-                  className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 py-3 text-sm font-medium outline-none focus:border-emerald-500"
-                  required
-                >
-                  <option value="">
-                    {isAr ? "-- اختر فرداً أو شركة --" : "-- Select contact --"}
-                  </option>
-                  {contacts.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.kind === "company" ? "🏢 " : "👤 "}
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
-          )}
-
-          {/* Category Visual Icon Grid */}
-          {!isDebt && !isTransfer && (
+          {isTransfer && (
             <div>
-              <label className="mb-2 block text-xs font-semibold text-[var(--text-secondary)]">
-                {t.tx.category}
-              </label>
-              <div className="grid grid-cols-4 gap-2">
-                {filteredCategories.map((cat) => {
-                  const selected = categoryId === cat.id;
-                  return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => setCategoryId(cat.id)}
-                      className={cn(
-                        "flex flex-col items-center gap-1.5 rounded-2xl border p-2.5 text-center transition active:scale-95",
-                        selected
-                          ? "border-emerald-500 bg-emerald-500/10"
-                          : "border-[var(--border-subtle)] bg-[var(--bg-muted)]/40 hover:bg-[var(--bg-muted)]"
-                      )}
-                    >
-                      <span
-                        className="flex h-8 w-8 items-center justify-center rounded-xl text-white"
-                        style={{ backgroundColor: cat.color }}
-                      >
-                        <CategoryIcon name={cat.icon} className="h-4 w-4" />
-                      </span>
-                      <span className="line-clamp-1 text-[10px] font-bold">
-                        {isAr ? cat.nameAr : cat.nameEn}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* Wallet Selection */}
-          <div className={cn("grid gap-2.5", isTransfer ? "grid-cols-2" : "grid-cols-1")}>
-            <div>
-              <label htmlFor="kanz-wallet-select" className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
-                {isTransfer ? t.tx.fromWallet : isDebt ? t.debts.linkToWallet : t.tx.wallet}
+              <label htmlFor="kanz-to-wallet-select" className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
+                {t.tx.toWallet}
               </label>
               <select
-                id="kanz-wallet-select"
-                value={walletId}
-                onChange={(e) => handleWalletChange(e.target.value)}
-                className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-emerald-500"
-                required={!isDebt}
+                id="kanz-to-wallet-select"
+                value={toWalletId}
+                onChange={(e) => setToWalletId(e.target.value)}
+                className="min-h-[44px] w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-emerald-500"
+                required
               >
-                {isDebt && <option value="">{t.debts.noWalletLink}</option>}
                 {activeWallets.map((w) => (
                   <option key={w.id} value={w.id}>
                     {w.name} ({w.currency})
@@ -496,142 +517,125 @@ export function QuickAddModal({ open, options, onClose }: QuickAddModalProps) {
                 ))}
               </select>
             </div>
-
-            {isTransfer && (
-              <div>
-                <label htmlFor="kanz-to-wallet-select" className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
-                  {t.tx.toWallet}
-                </label>
-                <select
-                  id="kanz-to-wallet-select"
-                  value={toWalletId}
-                  onChange={(e) => setToWalletId(e.target.value)}
-                  className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 py-2.5 text-sm font-medium outline-none focus:border-emerald-500"
-                  required
-                >
-                  {activeWallets.map((w) => (
-                    <option key={w.id} value={w.id}>
-                      {w.name} ({w.currency})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-          </div>
-
-          {isTransfer && (
-            <div>
-              <label htmlFor="kanz-to-amount" className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
-                {t.tx.receivedAmount}
-              </label>
-              <input
-                id="kanz-to-amount"
-                type="number"
-                step="any"
-                dir="ltr"
-                value={toAmount}
-                onChange={(e) => setToAmount(e.target.value)}
-                className="tabular-nums w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 py-2.5 text-sm font-bold outline-none focus:border-emerald-500"
-              />
-            </div>
           )}
+        </div>
 
-          {/* Title & Date */}
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            <div>
-              <label htmlFor="kanz-title-input" className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
-                {t.common.title}
-              </label>
-              <input
-                id="kanz-title-input"
-                type="text"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder={
-                  isDebt
-                    ? isAr
-                      ? "مثال: فاتورة بضاعة / سلفة"
-                      : "e.g. Invoice payment"
-                    : isAr
-                      ? "مثال: سوبرماركت / راتب"
-                      : "e.g. Groceries / Salary"
-                }
-                className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="kanz-date-input" className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
-                {t.common.date}
-              </label>
-              <input
-                id="kanz-date-input"
-                type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500"
-              />
-            </div>
+        {isTransfer && (
+          <div>
+            <label htmlFor="kanz-to-amount" className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
+              {t.tx.receivedAmount}
+            </label>
+            <input
+              id="kanz-to-amount"
+              type="number"
+              step="any"
+              dir="ltr"
+              value={toAmount}
+              onChange={(e) => setToAmount(e.target.value)}
+              className="tabular-nums min-h-[44px] w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 py-2.5 text-sm font-bold outline-none focus:border-emerald-500"
+            />
           </div>
+        )}
 
-          {isDebt && (
-            <div>
-              <label htmlFor="kanz-due-input" className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
-                {t.common.dueDate} ({t.common.optional})
-              </label>
-              <input
-                id="kanz-due-input"
-                type="date"
-                value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-                className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500"
-              />
-            </div>
-          )}
+        {/* Title & Date */}
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <div>
+            <label htmlFor="kanz-title-input" className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
+              {t.common.title}
+            </label>
+            <input
+              id="kanz-title-input"
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder={
+                isDebt
+                  ? isAr
+                    ? "مثال: فاتورة بضاعة / سلفة"
+                    : "e.g. Invoice payment"
+                  : isAr
+                    ? "مثال: سوبرماركت / راتب"
+                    : "e.g. Groceries / Salary"
+              }
+              className="min-h-[44px] w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500"
+            />
+          </div>
 
           <div>
-            <label htmlFor="kanz-notes-input" className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
-              {t.common.notes} ({t.common.optional})
+            <label htmlFor="kanz-date-input" className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
+              {t.common.date}
             </label>
-            <textarea
-              id="kanz-notes-input"
-              rows={2}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 py-2 text-sm outline-none focus:border-emerald-500"
+            <input
+              id="kanz-date-input"
+              type="date"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              className="min-h-[44px] w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500"
             />
-            {isDebt && (
-              <label className="mt-1.5 flex cursor-pointer items-center gap-2 text-xs text-[var(--text-secondary)]">
-                <input
-                  type="checkbox"
-                  checked={isPrivateNote}
-                  onChange={(e) => setIsPrivateNote(e.target.checked)}
-                  className="rounded accent-emerald-600"
-                />
-                <Lock className="h-3.5 w-3.5" />
-                <span>{t.common.privateNote}</span>
-              </label>
-            )}
           </div>
+        </div>
 
-          <div className="flex gap-2.5 pt-1">
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex-1 rounded-2xl border border-[var(--border-subtle)] py-3.5 text-xs font-bold text-[var(--text-secondary)] transition hover:bg-[var(--bg-muted)]"
-            >
-              {t.common.cancel}
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="flex-[2] rounded-2xl bg-emerald-600 py-3.5 text-sm font-bold text-white shadow-lg shadow-emerald-600/25 transition hover:bg-emerald-700 active:scale-[0.98] disabled:opacity-50"
-            >
-              {saving ? "..." : t.common.save}
-            </button>
+        {isDebt && (
+          <div>
+            <label htmlFor="kanz-due-input" className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
+              {t.common.dueDate} ({t.common.optional})
+            </label>
+            <input
+              id="kanz-due-input"
+              type="date"
+              value={dueDate}
+              onChange={(e) => setDueDate(e.target.value)}
+              className="min-h-[44px] w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500"
+            />
           </div>
-        </form>
+        )}
+
+        <div>
+          <label htmlFor="kanz-notes-input" className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
+            {t.common.notes} ({t.common.optional})
+          </label>
+          <textarea
+            id="kanz-notes-input"
+            rows={2}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 py-2 text-sm outline-none focus:border-emerald-500"
+          />
+          {isDebt && (
+            <label className="mt-2 flex min-h-[36px] cursor-pointer items-center gap-2 text-xs text-[var(--text-secondary)]">
+              <input
+                type="checkbox"
+                checked={isPrivateNote}
+                onChange={(e) => setIsPrivateNote(e.target.checked)}
+                className="h-4 w-4 rounded accent-emerald-600"
+              />
+              <Lock className="h-3.5 w-3.5" />
+              <span>{t.common.privateNote}</span>
+            </label>
+          )}
+        </div>
+      </form>
+
+      {/* Sticky Footer — أزرار الحفظ والإلغاء ظاهرة دائماً على الهاتف */}
+      <div className="shrink-0 border-t border-[var(--border-subtle)] bg-[var(--bg-card)] px-5 py-3.5">
+        <div className="flex gap-2.5">
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-[48px] flex-1 rounded-2xl border border-[var(--border-subtle)] py-3 text-xs font-bold text-[var(--text-secondary)] transition hover:bg-[var(--bg-muted)]"
+          >
+            {t.common.cancel}
+          </button>
+          <button
+            type="submit"
+            form="kanz-quick-add-form"
+            disabled={saving}
+            className="min-h-[48px] flex-[2] rounded-2xl bg-emerald-600 py-3 text-sm font-bold text-white shadow-lg shadow-emerald-600/25 transition hover:bg-emerald-700 active:scale-[0.98] disabled:opacity-50"
+          >
+            {saving ? "..." : t.common.save}
+          </button>
+        </div>
       </div>
-    </div>
+    </ModalDialog>
   );
 }

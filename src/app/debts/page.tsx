@@ -20,17 +20,21 @@ import {
   calculateDebtSummary,
   formatMoney,
 } from "@/lib/finance/ledger-engine";
+import { ContactAvatar } from "@/components/ui/CategoryIcon";
+import { ModalDialog } from "@/components/ui/ModalDialog";
 import {
   ALL_CURRENCY_CODES,
   CURRENCIES,
   type ContactKind,
   type CurrencyCode,
 } from "@/types/kanz";
-import { ContactAvatar } from "@/components/ui/CategoryIcon";
-import { cn } from "@/lib/utils";
+import { cn, formatEntryCount } from "@/lib/utils";
 
 export default function DebtsPage() {
-  const { contacts, transactions, settings, t, saveContact, showToast } = useKanz();
+  const { contacts, transactions, settings, t, cloudUser, saveContact, showToast } = useKanz();
+  const isAr = settings.language === "ar";
+  const lang = settings.language;
+  const hidden = settings.privacyMode;
 
   const [kindTab, setKindTab] = useState<"all" | ContactKind>("all");
   const [statusFilter, setStatusFilter] = useState<"all" | "owed_to_you" | "you_owe" | "settled">("all");
@@ -99,22 +103,20 @@ export default function DebtsPage() {
     setAddress("");
     setNotes("");
     setModalOpen(false);
-    showToast(settings.language === "ar" ? "تمت إضافة الحساب بنجاح" : "Account created");
+    showToast(isAr ? "تمت إضافة الحساب بنجاح" : "Account created");
   };
 
-  const hidden = settings.privacyMode;
-  const ArrowIcon = settings.language === "ar" ? ChevronLeft : ChevronRight;
+  const ArrowIcon = isAr ? ChevronLeft : ChevronRight;
 
   return (
     <AppShell>
       <div className="space-y-5">
-        {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-xl font-bold sm:text-2xl">{t.debts.title}</h1>
           <button
             type="button"
             onClick={() => setModalOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-2xl bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700"
+            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-700"
           >
             <Plus className="h-4 w-4" />
             <span>{t.debts.newContact}</span>
@@ -124,13 +126,13 @@ export default function DebtsPage() {
         {/* Summary Split Banner */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="rounded-3xl border border-emerald-500/20 bg-emerald-500/8 p-4">
-            <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+            <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
               {t.dashboard.owedToYou}
             </p>
             <div className="mt-2 flex flex-wrap gap-2">
               {Object.keys(debtSummary.owedToYouByCurrency).length === 0 ? (
                 <span className="tabular-nums text-lg font-bold text-emerald-600 dark:text-emerald-400" dir="ltr">
-                  {formatMoney(0, settings.baseCurrency, { hidden })}
+                  {formatMoney(0, settings.baseCurrency, { hidden, language: lang })}
                 </span>
               ) : (
                 (Object.entries(debtSummary.owedToYouByCurrency) as [CurrencyCode, number][]).map(
@@ -140,7 +142,7 @@ export default function DebtsPage() {
                       dir="ltr"
                       className="tabular-nums rounded-xl bg-[var(--bg-card)] px-3 py-1.5 text-sm font-bold text-emerald-600 shadow-2xs dark:text-emerald-400"
                     >
-                      {formatMoney(val, curr, { hidden })}
+                      {formatMoney(val, curr, { hidden, language: lang })}
                     </span>
                   )
                 )
@@ -149,13 +151,13 @@ export default function DebtsPage() {
           </div>
 
           <div className="rounded-3xl border border-rose-500/20 bg-rose-500/8 p-4">
-            <p className="text-xs font-semibold text-rose-700 dark:text-rose-300">
+            <p className="text-xs font-bold text-rose-700 dark:text-rose-300">
               {t.dashboard.youOwe}
             </p>
             <div className="mt-2 flex flex-wrap gap-2">
               {Object.keys(debtSummary.youOweByCurrency).length === 0 ? (
                 <span className="tabular-nums text-lg font-bold text-rose-600 dark:text-rose-400" dir="ltr">
-                  {formatMoney(0, settings.baseCurrency, { hidden })}
+                  {formatMoney(0, settings.baseCurrency, { hidden, language: lang })}
                 </span>
               ) : (
                 (Object.entries(debtSummary.youOweByCurrency) as [CurrencyCode, number][]).map(
@@ -165,7 +167,7 @@ export default function DebtsPage() {
                       dir="ltr"
                       className="tabular-nums rounded-xl bg-[var(--bg-card)] px-3 py-1.5 text-sm font-bold text-rose-600 shadow-2xs dark:text-rose-400"
                     >
-                      {formatMoney(val, curr, { hidden })}
+                      {formatMoney(val, curr, { hidden, language: lang })}
                     </span>
                   )
                 )
@@ -175,9 +177,8 @@ export default function DebtsPage() {
         </div>
 
         {/* Filter & Search Bar */}
-        <div className="flex flex-col gap-3 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 shadow-xs">
+        <div className="kanz-card flex flex-col gap-3 rounded-3xl p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            {/* Kind Tabs: All | Individuals | Companies */}
             <div className="flex rounded-2xl bg-[var(--bg-muted)] p-1">
               {(
                 [
@@ -191,7 +192,7 @@ export default function DebtsPage() {
                   type="button"
                   onClick={() => setKindTab(tab.id)}
                   className={cn(
-                    "rounded-xl px-3.5 py-1.5 text-xs font-semibold transition",
+                    "min-h-[38px] rounded-xl px-3.5 py-1.5 text-xs font-bold transition",
                     kindTab === tab.id
                       ? "bg-[var(--bg-card)] text-[var(--text-primary)] shadow-xs"
                       : "text-[var(--text-secondary)]"
@@ -206,10 +207,11 @@ export default function DebtsPage() {
               <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-secondary)]" />
               <input
                 type="text"
+                aria-label={t.common.search}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={t.common.search}
-                className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 py-2 pe-3 ps-9 text-xs outline-none focus:border-emerald-500"
+                className="min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 py-2 pe-3 ps-9 text-xs outline-none focus:border-emerald-500"
               />
             </div>
           </div>
@@ -228,7 +230,7 @@ export default function DebtsPage() {
                 type="button"
                 onClick={() => setStatusFilter(f.id)}
                 className={cn(
-                  "rounded-xl px-3 py-1 text-xs font-medium transition",
+                  "min-h-[36px] rounded-xl px-3.5 py-1.5 text-xs font-semibold transition",
                   statusFilter === f.id
                     ? "bg-emerald-600 text-white"
                     : "bg-[var(--bg-muted)] text-[var(--text-secondary)]"
@@ -242,13 +244,13 @@ export default function DebtsPage() {
 
         {/* Contacts List */}
         {enrichedContacts.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-card)] py-14 text-center">
+          <div className="kanz-card flex flex-col items-center justify-center rounded-3xl border-dashed py-14 text-center">
             <Users className="mb-3 h-10 w-10 text-emerald-500/50" />
             <p className="text-sm font-semibold">{t.common.noData}</p>
             <button
               type="button"
               onClick={() => setModalOpen(true)}
-              className="mt-4 rounded-2xl bg-emerald-600 px-5 py-2.5 text-xs font-semibold text-white hover:bg-emerald-700"
+              className="mt-4 min-h-[44px] rounded-2xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-700"
             >
               + {t.debts.newContact}
             </button>
@@ -259,27 +261,32 @@ export default function DebtsPage() {
               <Link
                 key={contact.id}
                 href={`/debts/${contact.id}`}
+                prefetch={false}
                 className="kanz-card group flex items-center justify-between gap-3 rounded-3xl p-4 transition hover:-translate-y-0.5 hover:border-emerald-500/45"
               >
                 <div className="flex min-w-0 items-center gap-3.5">
                   <ContactAvatar name={contact.name} kind={contact.kind} size="md" />
 
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <h3 className="truncate text-sm font-bold">{contact.name}</h3>
                       {contact.shareEnabled && (
                         <span
-                          title={t.debts.liveLinkTitle}
-                          className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400"
+                          className={cn(
+                            "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold",
+                            cloudUser
+                              ? "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+                              : "bg-amber-500/12 text-amber-700 dark:text-amber-300"
+                          )}
                         >
                           <Link2 className="h-2.5 w-2.5" />
-                          {t.common.liveBadge}
+                          {cloudUser ? t.common.liveBadge : t.common.localPreviewBadge}
                         </span>
                       )}
                     </div>
                     <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
                       {contact.kind === "company" ? t.debts.company : t.debts.individual} •{" "}
-                      {txCount} {t.debts.transactionCount}
+                      {formatEntryCount(txCount, lang)}
                     </p>
                   </div>
                 </div>
@@ -300,11 +307,10 @@ export default function DebtsPage() {
                                 "tabular-nums text-sm font-bold",
                                 val > 0
                                   ? "text-emerald-600 dark:text-emerald-400"
-                                  : "text-rose-600 dark:text-rose-400",
-                                hidden && "privacy-blur"
+                                  : "text-rose-600 dark:text-rose-400"
                               )}
                             >
-                              {formatMoney(Math.abs(val), curr)}
+                              {formatMoney(Math.abs(val), curr, { hidden, language: lang })}
                             </p>
                             <p className="text-[10px] text-[var(--text-secondary)]">
                               {val > 0 ? t.debts.owedToYouLabel : t.debts.youOweLabel}
@@ -322,154 +328,162 @@ export default function DebtsPage() {
         )}
       </div>
 
-      {/* Create Contact Modal */}
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-xs sm:items-center sm:p-4">
-          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-3xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 shadow-2xl sm:rounded-3xl">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-lg font-bold">{t.debts.newContact}</h2>
+      {/* Create Contact Modal via ModalDialog (z-60) */}
+      <ModalDialog
+        open={modalOpen}
+        onClose={() => setModalOpen(false)}
+        titleLabel={t.debts.newContact}
+      >
+        <div className="overflow-y-auto p-5">
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-lg font-bold">{t.debts.newContact}</h2>
+            <button
+              type="button"
+              onClick={() => setModalOpen(false)}
+              aria-label={t.common.close}
+              className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--bg-muted)]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <form onSubmit={handleCreateContact} className="space-y-3.5">
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => setModalOpen(false)}
-                className="rounded-xl bg-[var(--bg-muted)] p-2"
+                onClick={() => setKind("individual")}
+                className={cn(
+                  "flex min-h-[44px] items-center justify-center gap-2 rounded-2xl border py-3 text-xs font-bold transition",
+                  kind === "individual"
+                    ? "border-emerald-500 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                    : "border-[var(--border-subtle)] text-[var(--text-secondary)]"
+                )}
               >
-                <X className="h-4 w-4" />
+                <User className="h-4 w-4" />
+                <span>{t.debts.individual}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setKind("company")}
+                className={cn(
+                  "flex min-h-[44px] items-center justify-center gap-2 rounded-2xl border py-3 text-xs font-bold transition",
+                  kind === "company"
+                    ? "border-amber-500 bg-amber-500/12 text-amber-700 dark:text-amber-300"
+                    : "border-[var(--border-subtle)] text-[var(--text-secondary)]"
+                )}
+              >
+                <Building2 className="h-4 w-4" />
+                <span>{t.debts.company}</span>
               </button>
             </div>
 
-            <form onSubmit={handleCreateContact} className="space-y-3.5">
-              {/* Individual vs Company */}
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setKind("individual")}
-                  className={cn(
-                    "flex items-center justify-center gap-2 rounded-2xl border py-3 text-xs font-bold transition",
-                    kind === "individual"
-                      ? "border-emerald-500 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
-                      : "border-[var(--border-subtle)] text-[var(--text-secondary)]"
-                  )}
-                >
-                  <User className="h-4 w-4" />
-                  <span>{t.debts.individual}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setKind("company")}
-                  className={cn(
-                    "flex items-center justify-center gap-2 rounded-2xl border py-3 text-xs font-bold transition",
-                    kind === "company"
-                      ? "border-amber-500 bg-amber-500/12 text-amber-700 dark:text-amber-300"
-                      : "border-[var(--border-subtle)] text-[var(--text-secondary)]"
-                  )}
-                >
-                  <Building2 className="h-4 w-4" />
-                  <span>{t.debts.company}</span>
-                </button>
-              </div>
+            <div>
+              <label htmlFor="c-name" className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
+                {t.debts.namePlaceholder}
+              </label>
+              <input
+                id="c-name"
+                type="text"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder={
+                  kind === "company"
+                    ? isAr
+                      ? "مثال: شركة النور للتجارة"
+                      : "e.g. Al-Noor Trading Co."
+                    : isAr
+                      ? "مثال: أحمد علي"
+                      : "e.g. Ahmed Ali"
+                }
+                className="min-h-[44px] w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500"
+              />
+            </div>
 
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
-                  {t.debts.namePlaceholder}
+                <label htmlFor="c-phone" className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
+                  {t.debts.phone}
                 </label>
                 <input
-                  type="text"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder={
-                    kind === "company"
-                      ? settings.language === "ar"
-                        ? "مثال: شركة النور للتجارة"
-                        : "e.g. Al-Noor Trading Co."
-                      : settings.language === "ar"
-                        ? "مثال: أحمد علي"
-                        : "e.g. Ahmed Ali"
-                  }
-                  className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500"
+                  id="c-phone"
+                  type="tel"
+                  dir="ltr"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="+9647701234567"
+                  className="min-h-[44px] w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500"
                 />
               </div>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
-                    {t.debts.phone}
-                  </label>
-                  <input
-                    type="tel"
-                    dir="ltr"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+9647701234567"
-                    className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3 py-2.5 text-sm outline-none focus:border-emerald-500"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
-                    {t.debts.defaultCurrency}
-                  </label>
-                  <select
-                    value={defaultCurrency}
-                    onChange={(e) => setDefaultCurrency(e.target.value as CurrencyCode)}
-                    className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3 py-2.5 text-sm outline-none"
-                  >
-                    {ALL_CURRENCY_CODES.map((c) => (
-                      <option key={c} value={c}>
-                        {CURRENCIES[c].flag} {c}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {kind === "company" && (
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
-                    {t.debts.companyRegNo} ({t.common.optional})
-                  </label>
-                  <input
-                    type="text"
-                    value={companyRegNo}
-                    onChange={(e) => setCompanyRegNo(e.target.value)}
-                    className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 py-2.5 text-sm outline-none"
-                  />
-                </div>
-              )}
-
               <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
-                  {t.debts.address} ({t.common.optional})
+                <label htmlFor="c-curr" className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
+                  {t.debts.defaultCurrency}
+                </label>
+                <select
+                  id="c-curr"
+                  value={defaultCurrency}
+                  onChange={(e) => setDefaultCurrency(e.target.value as CurrencyCode)}
+                  className="min-h-[44px] w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3 py-2.5 text-sm outline-none"
+                >
+                  {ALL_CURRENCY_CODES.map((c) => (
+                    <option key={c} value={c}>
+                      {c} — {isAr ? CURRENCIES[c].nameAr : CURRENCIES[c].nameEn}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {kind === "company" && (
+              <div>
+                <label htmlFor="c-reg" className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
+                  {t.debts.companyRegNo} ({t.common.optional})
                 </label>
                 <input
+                  id="c-reg"
                   type="text"
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 py-2.5 text-sm outline-none"
+                  value={companyRegNo}
+                  onChange={(e) => setCompanyRegNo(e.target.value)}
+                  className="min-h-[44px] w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 py-2.5 text-sm outline-none"
                 />
               </div>
+            )}
 
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
-                  {t.common.notes} ({t.common.optional})
-                </label>
-                <textarea
-                  rows={2}
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 py-2 text-sm outline-none"
-                />
-              </div>
+            <div>
+              <label htmlFor="c-addr" className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
+                {t.debts.address} ({t.common.optional})
+              </label>
+              <input
+                id="c-addr"
+                type="text"
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                className="min-h-[44px] w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 py-2.5 text-sm outline-none"
+              />
+            </div>
 
-              <button
-                type="submit"
-                className="w-full rounded-2xl bg-emerald-600 py-3 text-sm font-semibold text-white hover:bg-emerald-700"
-              >
-                {t.common.save}
-              </button>
-            </form>
-          </div>
+            <div>
+              <label htmlFor="c-notes" className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
+                {t.common.notes} ({t.common.optional})
+              </label>
+              <textarea
+                id="c-notes"
+                rows={2}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 py-2 text-sm outline-none"
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="min-h-[48px] w-full rounded-2xl bg-emerald-600 py-3.5 text-sm font-bold text-white hover:bg-emerald-700"
+            >
+              {t.common.save}
+            </button>
+          </form>
         </div>
-      )}
+      </ModalDialog>
     </AppShell>
   );
 }

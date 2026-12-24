@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  decryptBackupWithPassword,
   decryptJson,
+  encryptBackupWithPassword,
   encryptJson,
   exportKeyToBase64Url,
   extractShareKeyFromHash,
@@ -18,8 +20,10 @@ import {
   calculateWalletBalance,
   convertCurrency,
   DEFAULT_EXCHANGE_RATES_TO_USD,
+  formatChartAxis,
+  formatMoney,
 } from "@/lib/finance/ledger-engine";
-import { evaluateSafeMath } from "@/lib/utils";
+import { evaluateSafeMath, formatAccountCount, formatEntryCount } from "@/lib/utils";
 import type { Contact, Transaction, Wallet } from "@/types/kanz";
 
 describe("Kanz Zero-Knowledge AES-256-GCM Crypto Engine", () => {
@@ -97,6 +101,25 @@ describe("Kanz Zero-Knowledge AES-256-GCM Crypto Engine", () => {
 
     await expect(
       unwrapMasterKeyWithPassword(bundle, "WrongPassword")
+    ).rejects.toThrow();
+  });
+
+  it("encrypts .kanz backup files with user password without leaking any raw key", async () => {
+    const sampleSnapshot = { owner: "علي", total: 1_810_000, currency: "IQD" };
+    const encryptedFile = await encryptBackupWithPassword(sampleSnapshot, "BackupSecret99");
+
+    expect(encryptedFile.version).toBe(2);
+    expect("keyHint" in encryptedFile).toBe(false);
+    expect(JSON.stringify(encryptedFile)).not.toContain("1810000");
+
+    const restored = await decryptBackupWithPassword<typeof sampleSnapshot>(
+      encryptedFile,
+      "BackupSecret99"
+    );
+    expect(restored).toEqual(sampleSnapshot);
+
+    await expect(
+      decryptBackupWithPassword(encryptedFile, "WrongBackupPass")
     ).rejects.toThrow();
   });
 });
@@ -262,5 +285,18 @@ describe("Kanz Multi-Currency Wallet & Debt Ledger Engine", () => {
     expect(evaluateSafeMath("25000 + 15000 * 2")).toBe(55_000);
     expect(evaluateSafeMath("١٠٠٠٠ + ٥٠٠٠")).toBe(15_000);
     expect(evaluateSafeMath("alert(1)")).toBeNull();
+  });
+
+  it("preserves exact financial precision, localized currency symbols, and Arabic/English plurals", () => {
+    expect(formatMoney(1_810_000, "IQD", { language: "ar" })).toBe("1,810,000 د.ع");
+    expect(formatMoney(1_810_000, "IQD", { language: "en" })).toBe("1,810,000 IQD");
+    expect(formatMoney(1_810_000, "IQD", { compact: true, language: "ar" })).toBe("1.81M د.ع");
+    expect(formatMoney(1_810_000, "IQD", { hidden: true })).toBe("••••••");
+    expect(formatChartAxis(1_600_000)).toBe("1.6M");
+    expect(formatAccountCount(3, "ar")).toBe("3 حسابات");
+    expect(formatEntryCount(1, "ar")).toBe("حركة واحدة");
+    expect(formatEntryCount(2, "ar")).toBe("حركتان");
+    expect(formatEntryCount(1, "en")).toBe("1 entry");
+    expect(formatEntryCount(3, "en")).toBe("3 entries");
   });
 });

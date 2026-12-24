@@ -64,7 +64,6 @@ export function createDefaultSettings(): KanzSettings {
     ownerDisplayName: "حسابي في كنز",
     onboardingCompleted: false,
     isDemoDataLoaded: false,
-    autoDriveBackup: true,
     updatedAt: now,
   };
 }

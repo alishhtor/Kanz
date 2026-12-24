@@ -10,77 +10,86 @@ export type CurrencyCode =
 
 export interface CurrencyMeta {
   code: CurrencyCode;
-  symbol: string;
+  symbolAr: string;
+  symbolEn: string;
   nameAr: string;
   nameEn: string;
   decimals: number;
-  flag: string;
+  badgeColor: string;
 }
 
 export const CURRENCIES: Record<CurrencyCode, CurrencyMeta> = {
   IQD: {
     code: "IQD",
-    symbol: "د.ع",
+    symbolAr: "د.ع",
+    symbolEn: "IQD",
     nameAr: "دينار عراقي",
     nameEn: "Iraqi Dinar",
     decimals: 0,
-    flag: "🇮🇶",
+    badgeColor: "#059669",
   },
   USD: {
     code: "USD",
-    symbol: "$",
+    symbolAr: "$",
+    symbolEn: "$",
     nameAr: "دولار أمريكي",
     nameEn: "US Dollar",
     decimals: 2,
-    flag: "🇺🇸",
+    badgeColor: "#D97706",
   },
   SAR: {
     code: "SAR",
-    symbol: "ر.س",
+    symbolAr: "ر.س",
+    symbolEn: "SAR",
     nameAr: "ريال سعودي",
     nameEn: "Saudi Riyal",
     decimals: 2,
-    flag: "🇸🇦",
+    badgeColor: "#16A34A",
   },
   AED: {
     code: "AED",
-    symbol: "د.إ",
+    symbolAr: "د.إ",
+    symbolEn: "AED",
     nameAr: "درهم إماراتي",
     nameEn: "UAE Dirham",
     decimals: 2,
-    flag: "🇦🇪",
+    badgeColor: "#0EA5E9",
   },
   EGP: {
     code: "EGP",
-    symbol: "ج.م",
+    symbolAr: "ج.م",
+    symbolEn: "EGP",
     nameAr: "جنيه مصري",
     nameEn: "Egyptian Pound",
     decimals: 2,
-    flag: "🇪🇬",
+    badgeColor: "#EA580C",
   },
   JOD: {
     code: "JOD",
-    symbol: "د.أ",
+    symbolAr: "د.أ",
+    symbolEn: "JOD",
     nameAr: "دينار أردني",
     nameEn: "Jordanian Dinar",
     decimals: 2,
-    flag: "🇯🇴",
+    badgeColor: "#7C3AED",
   },
   TRY: {
     code: "TRY",
-    symbol: "₺",
+    symbolAr: "₺",
+    symbolEn: "₺",
     nameAr: "ليرة تركية",
     nameEn: "Turkish Lira",
     decimals: 2,
-    flag: "🇹🇷",
+    badgeColor: "#E11D48",
   },
   EUR: {
     code: "EUR",
-    symbol: "€",
+    symbolAr: "€",
+    symbolEn: "€",
     nameAr: "يورو",
     nameEn: "Euro",
     decimals: 2,
-    flag: "🇪🇺",
+    badgeColor: "#2563EB",
   },
 };
 
@@ -181,15 +190,23 @@ export interface KanzSettings {
   exchangeRatesToUsd: Record<CurrencyCode, number>;
   privacyMode: boolean;
   pinEnabled: boolean;
+  pinLength?: number;
   pinHash?: string;
   pinSalt?: string;
   ownerDisplayName: string;
   onboardingCompleted?: boolean;
   isDemoDataLoaded?: boolean;
-  autoDriveBackup: boolean;
-  lastDriveBackupAt?: string;
   lastCloudSyncAt?: string;
   updatedAt: string;
+}
+
+export interface PasswordEncryptedBackupFile {
+  app: "KanzVaultBackup";
+  version: 2;
+  exportedAt: string;
+  salt: string;
+  iterations: number;
+  payload: EncryptedPayload;
 }
 
 export interface WrappedKeyBundle {

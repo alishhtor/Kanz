@@ -3,9 +3,9 @@ import "./globals.css";
 import { KanzProvider } from "@/context/KanzProvider";
 
 export const metadata: Metadata = {
-  title: "كنز | Kanz — محفظتك ودفتر ديونك المشفّر",
+  title: "كنز — محفظتك ودفتر ديونك",
   description:
-    "تطبيق ويب تثبيتي لإدارة المحافظ والمصاريف وديون الأفراد والشركات بتشفير AES-256-GCM وروابط مشاركة حية للقراءة فقط.",
+    "تطبيق ويب تثبيتي لإدارة المحافظ والمصاريف وديون الأفراد والشركات بمزامنة سحابية مشفرة وروابط كشف حساب حية.",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
@@ -21,14 +21,14 @@ export const metadata: Metadata = {
   },
 };
 
+// WCAG 1.4.4: عدم تعطيل التكبير باللمس (إزالة maximumScale: 1)
 export const viewport: Viewport = {
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#059669" },
-    { media: "(prefers-color-scheme: dark)", color: "#090D16" },
+    { media: "(prefers-color-scheme: dark)", color: "#070B12" },
   ],
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
   viewportFit: "cover",
 };
 

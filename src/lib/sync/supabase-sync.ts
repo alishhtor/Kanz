@@ -40,9 +40,6 @@ export function getSupabaseClient(): SupabaseClient | null {
   return cachedClient;
 }
 
-/**
- * إنشاء حساب سحابي فوري بالبريد الإلكتروني وكلمة المرور (يعمل مباشرة على Supabase بدون أي إعدادات إضافية)
- */
 export async function signUpWithEmailPassword(
   email: string,
   password: string,
@@ -50,7 +47,7 @@ export async function signUpWithEmailPassword(
 ): Promise<{ user: User | null; needsEmailConfirmation: boolean; error?: string }> {
   const client = getSupabaseClient();
   if (!client) {
-    return { user: null, needsEmailConfirmation: false, error: "SUPABASE_NOT_CONFIGURED" };
+    return { user: null, needsEmailConfirmation: false, error: "CLOUD_UNAVAILABLE" };
   }
   const { data, error } = await client.auth.signUp({
     email: email.trim(),
@@ -70,16 +67,13 @@ export async function signUpWithEmailPassword(
   };
 }
 
-/**
- * تسجيل الدخول الفوري بالبريد الإلكتروني وكلمة المرور
- */
 export async function signInWithEmailPassword(
   email: string,
   password: string
 ): Promise<{ user: User | null; error?: string }> {
   const client = getSupabaseClient();
   if (!client) {
-    return { user: null, error: "SUPABASE_NOT_CONFIGURED" };
+    return { user: null, error: "CLOUD_UNAVAILABLE" };
   }
   const { data, error } = await client.auth.signInWithPassword({
     email: email.trim(),
@@ -91,9 +85,6 @@ export async function signInWithEmailPassword(
   return { user: data.user || null };
 }
 
-/**
- * حفظ واسترجاع حزمة المفتاح الرئيسي المغلّف (Zero-Knowledge Cross-Device Sync)
- */
 export async function saveWrappedMasterKey(
   userId: string,
   bundle: WrappedKeyBundle
@@ -126,53 +117,19 @@ export async function fetchWrappedMasterKey(userId: string): Promise<WrappedKeyB
   return data as WrappedKeyBundle;
 }
 
-/**
- * تسجيل الدخول عبر Google OAuth (خيار متقدم عند تفعيل Google Provider في Supabase)
- */
-export async function signInWithGoogle(): Promise<{ error?: string }> {
-  const client = getSupabaseClient();
-  if (!client) {
-    return { error: "SUPABASE_NOT_CONFIGURED" };
-  }
-  const redirectTo =
-    typeof window !== "undefined" ? `${window.location.origin}/settings` : undefined;
-
-  const { error } = await client.auth.signInWithOAuth({
-    provider: "google",
-    options: {
-      redirectTo,
-      scopes: "https://www.googleapis.com/auth/drive.appdata",
-      queryParams: {
-        access_type: "offline",
-        prompt: "consent",
-      },
-    },
-  });
-  return { error: error?.message };
-}
-
 export async function signOutFromSupabase(): Promise<void> {
   const client = getSupabaseClient();
   if (!client) return;
   await client.auth.signOut();
 }
 
-export async function getCurrentCloudSession(): Promise<{
-  user: User | null;
-  googleProviderToken: string | null;
-}> {
+export async function getCurrentCloudSession(): Promise<{ user: User | null }> {
   const client = getSupabaseClient();
-  if (!client) return { user: null, googleProviderToken: null };
+  if (!client) return { user: null };
   const { data } = await client.auth.getSession();
-  return {
-    user: data.session?.user || null,
-    googleProviderToken: data.session?.provider_token || null,
-  };
+  return { user: data.session?.user || null };
 }
 
-/**
- * مزامنة لقطة الخزنة المشفّرة بالكامل مع جدول vault_blobs في Supabase
- */
 export async function pushEncryptedVaultToCloud(
   userId: string,
   masterKey: CryptoKey,
@@ -232,16 +189,13 @@ export interface StoredSharedRecord {
   updated_at: string;
 }
 
-/**
- * نشر أو تحديث كشف حساب مشفر للرابط الحي (يُحفظ محلياً + في Supabase عند التفعيل)
- */
 export async function publishSharedLedger(params: {
   contact: Contact;
   payload: SharedLedgerPayload;
   userId?: string | null;
-}): Promise<void> {
+}): Promise<{ syncedOnline: boolean }> {
   const { contact, payload, userId } = params;
-  if (!contact.shareToken || !contact.shareKeyBase64Url) return;
+  if (!contact.shareToken || !contact.shareKeyBase64Url) return { syncedOnline: false };
 
   const shareKey = await importKeyFromBase64Url(contact.shareKeyBase64Url);
   const encrypted: EncryptedPayload = await encryptJson(shareKey, payload);
@@ -255,7 +209,6 @@ export async function publishSharedLedger(params: {
     updated_at: now,
   };
 
-  // تخزين محلي مشفر للمعاينة الفورية وللعمل الأوفلاين
   if (typeof window !== "undefined") {
     window.localStorage.setItem(
       `${LOCAL_SHARE_PREFIX}${contact.shareToken}`,
@@ -263,7 +216,6 @@ export async function publishSharedLedger(params: {
     );
   }
 
-  // الرفع الفوري إلى Supabase للروابط الحية العالمية
   const client = getSupabaseClient();
   if (client && userId) {
     const { error } = await client.from("shared_ledgers").upsert(
@@ -278,10 +230,9 @@ export async function publishSharedLedger(params: {
       },
       { onConflict: "share_token" }
     );
-    if (error) {
-      console.error("Failed to sync shared ledger to Supabase:", error.message);
-    }
+    if (!error) return { syncedOnline: true };
   }
+  return { syncedOnline: false };
 }
 
 export async function revokeSharedLedgerToken(shareToken: string): Promise<void> {
@@ -294,9 +245,6 @@ export async function revokeSharedLedgerToken(shareToken: string): Promise<void>
   }
 }
 
-/**
- * قراءة كشف الحساب المشفر من Supabase (أو التخزين المحلي في وضع المعاينة المحلية)
- */
 export async function fetchSharedLedgerCiphertext(
   shareToken: string
 ): Promise<StoredSharedRecord | null> {
@@ -314,7 +262,6 @@ export async function fetchSharedLedgerCiphertext(
     }
   }
 
-  // fallback للمعاينة المحلية المشفرة على نفس الجهاز
   if (typeof window !== "undefined") {
     const raw = window.localStorage.getItem(`${LOCAL_SHARE_PREFIX}${shareToken}`);
     if (raw) {
@@ -326,9 +273,6 @@ export async function fetchSharedLedgerCiphertext(
   return null;
 }
 
-/**
- * الاشتراك اللحظي بالتحديثات (Supabase Realtime + أحداث التخزين المحلي)
- */
 export function subscribeToSharedLedger(
   shareToken: string,
   onUpdate: (record: StoredSharedRecord | null) => void

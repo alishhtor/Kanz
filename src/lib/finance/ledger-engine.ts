@@ -49,29 +49,57 @@ export function convertCurrency(
 }
 
 /**
- * تنسيق المبلغ بأرقام واضحة (0-9) مع رمز العملة
+ * تنسيق المبلغ بأرقام دقيقة (0-9) مع رمز العملة المناسب للغة (د.ع بالعربية / IQD بالإنجليزية)
+ * يمنع أي قصّ أو تقريب مخلّ للأرقام المالية!
  */
 export function formatMoney(
   amount: number,
   currency: CurrencyCode,
-  options?: { hidden?: boolean; signed?: boolean; compact?: boolean }
+  options?: { hidden?: boolean; signed?: boolean; compact?: boolean; language?: "ar" | "en" }
 ): string {
   if (options?.hidden) {
     return "••••••";
   }
   const meta = CURRENCIES[currency] || CURRENCIES.IQD;
+  const lang = options?.language || "ar";
+  const symbol = lang === "en" ? meta.symbolEn : meta.symbolAr;
   const abs = Math.abs(amount);
-  const formatted = new Intl.NumberFormat("en-US", {
-    minimumFractionDigits: meta.decimals === 0 ? 0 : abs % 1 === 0 ? 0 : meta.decimals,
-    maximumFractionDigits: meta.decimals,
-    notation: options?.compact && abs >= 1_000_000 ? "compact" : "standard",
-  }).format(abs);
+
+  let formatted: string;
+  if (options?.compact && abs >= 1_000_000) {
+    formatted = new Intl.NumberFormat("en-US", {
+      notation: "compact",
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 2,
+    }).format(abs);
+  } else {
+    formatted = new Intl.NumberFormat("en-US", {
+      minimumFractionDigits: meta.decimals === 0 ? 0 : abs % 1 === 0 ? 0 : meta.decimals,
+      maximumFractionDigits: meta.decimals,
+    }).format(abs);
+  }
 
   const sign = amount < 0 ? "-" : options?.signed && amount > 0 ? "+" : "";
   if (currency === "USD" || currency === "EUR" || currency === "TRY") {
-    return `${sign}${meta.symbol}${formatted}`;
+    return `${sign}${symbol}${formatted}`;
   }
-  return `${sign}${formatted} ${meta.symbol}`;
+  return `${sign}${formatted} ${symbol}`;
+}
+
+/**
+ * تنسيق محاور الرسوم البيانية بشكل واضح ومختصر (مثل 1.5M، 450K)
+ */
+export function formatChartAxis(value: number): string {
+  const abs = Math.abs(value);
+  if (abs >= 1_000_000) {
+    const num = (value / 1_000_000).toFixed(abs % 1_000_000 === 0 ? 0 : 1);
+    return `${num}M`;
+  }
+  if (abs >= 1_000) {
+    const num = (value / 1_000).toFixed(abs % 1_000 === 0 ? 0 : 0);
+    return `${num}K`;
+  }
+  return String(value);
 }
 
 /**

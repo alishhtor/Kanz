@@ -2,6 +2,7 @@
 
 import React from "react";
 import { AlertTriangle, X } from "lucide-react";
+import { ModalDialog } from "@/components/ui/ModalDialog";
 
 interface ConfirmSheetProps {
   open: boolean;
@@ -24,17 +25,9 @@ export function ConfirmSheet({
   onConfirm,
   onCancel,
 }: ConfirmSheetProps) {
-  if (!open) return null;
-
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 p-0 backdrop-blur-xs sm:items-center sm:p-4"
-      onClick={onCancel}
-    >
-      <div
-        className="animate-kanz-sheet kanz-card w-full max-w-sm rounded-t-3xl p-5 sm:rounded-3xl"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <ModalDialog open={open} onClose={onCancel} titleLabel={title} maxWidthClass="max-w-sm">
+      <div className="p-5">
         <div className="mb-3 flex items-start justify-between gap-3">
           <div
             className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${
@@ -48,7 +41,8 @@ export function ConfirmSheet({
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-xl bg-[var(--bg-muted)] p-2 text-[var(--text-secondary)]"
+            aria-label={cancelLabel}
+            className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--bg-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -65,14 +59,14 @@ export function ConfirmSheet({
           <button
             type="button"
             onClick={onCancel}
-            className="flex-1 rounded-2xl border border-[var(--border-subtle)] py-3 text-xs font-bold text-[var(--text-secondary)] transition hover:bg-[var(--bg-muted)]"
+            className="min-h-[44px] flex-1 rounded-2xl border border-[var(--border-subtle)] px-4 py-3 text-xs font-bold text-[var(--text-secondary)] transition hover:bg-[var(--bg-muted)]"
           >
             {cancelLabel}
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className={`flex-1 rounded-2xl py-3 text-xs font-bold text-white transition active:scale-[0.98] ${
+            className={`min-h-[44px] flex-1 rounded-2xl px-4 py-3 text-xs font-bold text-white transition active:scale-[0.98] ${
               danger
                 ? "bg-rose-600 hover:bg-rose-700"
                 : "bg-emerald-600 hover:bg-emerald-700"
@@ -82,6 +76,6 @@ export function ConfirmSheet({
           </button>
         </div>
       </div>
-    </div>
+    </ModalDialog>
   );
 }

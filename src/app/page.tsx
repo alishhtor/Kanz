@@ -10,7 +10,6 @@ import {
   Download,
   HandCoins,
   Pencil,
-  ShieldCheck,
   Sparkles,
   Trash2,
   TrendingDown,
@@ -28,7 +27,7 @@ import {
   formatMoney,
 } from "@/lib/finance/ledger-engine";
 import { CategoryIcon, ContactAvatar } from "@/components/ui/CategoryIcon";
-import { cn, formatShortDate, todayIsoDate } from "@/lib/utils";
+import { cn, formatAccountCount, formatShortDate, todayIsoDate } from "@/lib/utils";
 import type { CurrencyCode, Transaction, TransactionType } from "@/types/kanz";
 
 export default function DashboardPage() {
@@ -53,6 +52,7 @@ export default function DashboardPage() {
 
   const isAr = settings.language === "ar";
   const hidden = settings.privacyMode;
+  const lang = settings.language;
 
   const walletTotals = useMemo(
     () => calculateWalletTotalsByCurrency(wallets, transactions),
@@ -106,7 +106,6 @@ export default function DashboardPage() {
   const contactMap = useMemo(() => new Map(contacts.map((c) => [c.id, c])), [contacts]);
   const categoryMap = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
 
-  // تجميع آخر الحركات حسب اليوم (اليوم، أمس، التاريخ) لتجربة مصرفية عصرية
   const groupedRecent = useMemo(() => {
     const recent = transactions.slice(0, 12);
     const today = todayIsoDate();
@@ -127,13 +126,13 @@ export default function DashboardPage() {
               ? isAr
                 ? "أمس"
                 : "Yesterday"
-              : formatShortDate(key, settings.language);
+              : formatShortDate(key, lang);
         groups.set(key, { label, items: [] });
       }
       groups.get(key)!.items.push(tx);
     }
     return Array.from(groups.entries());
-  }, [transactions, isAr, settings.language]);
+  }, [transactions, isAr, lang]);
 
   const activeWallets = useMemo(() => wallets.filter((w) => !w.isArchived), [wallets]);
   const displayHeroAmount = heroMode === "liquidity" ? totalLiquidityInBase : trueNetWorth;
@@ -143,19 +142,21 @@ export default function DashboardPage() {
       <div className="space-y-5">
         {/* Demo Mode Banner */}
         {settings.isDemoDataLoaded && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs">
             <span className="inline-flex items-center gap-2 font-bold text-amber-800 dark:text-amber-300">
-              <Sparkles className="h-4 w-4" />
-              {isAr
-                ? "أنت تستعرض بيانات تجريبية — يمكنك مسحها بضغطة زر للبدء ببياناتك الحقيقية"
-                : "Demo data active — clear anytime to start with your real vault"}
+              <Sparkles className="h-4 w-4 shrink-0" />
+              <span>
+                {isAr
+                  ? "أنت تستعرض بيانات تجريبية — يمكنك تصفيرها في أي وقت للبدء ببياناتك"
+                  : "Demo data active — reset anytime to start with your real vault"}
+              </span>
             </span>
             <button
               type="button"
               onClick={() => void clearDemoData()}
-              className="rounded-xl bg-amber-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-amber-700"
+              className="min-h-[44px] rounded-xl bg-amber-600 px-4 py-2 text-xs font-bold text-white hover:bg-amber-700"
             >
-              {isAr ? "تصفير والبدء ببياناتي" : "Clear Demo Data"}
+              {isAr ? "تصفير الخزنة" : "Reset Vault"}
             </button>
           </div>
         )}
@@ -164,7 +165,7 @@ export default function DashboardPage() {
         {(canInstallPwa || (isIosSafari && !dismissIosBanner)) && (
           <div className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3 text-sm">
             <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white">
                 <Download className="h-4.5 w-4.5" />
               </div>
               <div>
@@ -180,7 +181,7 @@ export default function DashboardPage() {
               <button
                 type="button"
                 onClick={() => void triggerPwaInstall()}
-                className="shrink-0 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+                className="min-h-[44px] shrink-0 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700"
               >
                 {t.common.installBtn}
               </button>
@@ -188,7 +189,8 @@ export default function DashboardPage() {
               <button
                 type="button"
                 onClick={() => setDismissIosBanner(true)}
-                className="rounded-lg p-1 text-emerald-700 hover:bg-emerald-500/15"
+                aria-label={t.common.close}
+                className="flex h-11 w-11 items-center justify-center rounded-xl text-emerald-700 hover:bg-emerald-500/15"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -196,19 +198,18 @@ export default function DashboardPage() {
           </div>
         )}
 
-        {/* Metallic Emerald-Gold Hero Vault Card */}
-        <section className="kanz-hero-vault relative overflow-hidden rounded-[2rem] p-6 text-white shadow-2xl shadow-emerald-950/30">
-          <div className="relative flex flex-wrap items-center justify-between gap-3">
-            {/* Switch between Cash Liquidity and True Net Worth */}
+        {/* Metallic Emerald-Gold Hero Vault Card (Clean — بدون شارة AES-256، بدون تجاوز أفقي) */}
+        <section className="kanz-hero-vault relative overflow-hidden rounded-[2rem] p-5 text-white shadow-2xl shadow-emerald-950/30 sm:p-6">
+          <div className="relative flex flex-wrap items-center justify-between gap-2">
             <div className="inline-flex rounded-2xl bg-black/20 p-1 backdrop-blur-md">
               <button
                 type="button"
                 onClick={() => setHeroMode("liquidity")}
                 className={cn(
-                  "rounded-xl px-3 py-1 text-[11px] font-bold transition",
+                  "min-h-[38px] rounded-xl px-3.5 py-1.5 text-xs font-bold transition",
                   heroMode === "liquidity"
                     ? "bg-white text-emerald-950 shadow-xs"
-                    : "text-emerald-100/80 hover:text-white"
+                    : "text-emerald-100/85 hover:text-white"
                 )}
               >
                 {t.dashboard.netWorth}
@@ -217,64 +218,60 @@ export default function DashboardPage() {
                 type="button"
                 onClick={() => setHeroMode("networth")}
                 className={cn(
-                  "rounded-xl px-3 py-1 text-[11px] font-bold transition",
+                  "min-h-[38px] rounded-xl px-3.5 py-1.5 text-xs font-bold transition",
                   heroMode === "networth"
                     ? "bg-white text-emerald-950 shadow-xs"
-                    : "text-emerald-100/80 hover:text-white"
+                    : "text-emerald-100/85 hover:text-white"
                 )}
               >
                 {isAr ? "صافي الثروة (مع الديون)" : "Net Worth (+ Debts)"}
               </button>
             </div>
-
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-bold text-emerald-50 ring-1 ring-white/15 backdrop-blur-md">
-              <ShieldCheck className="h-3.5 w-3.5 text-amber-300" />
-              <span>{t.common.encryptedBadge}</span>
-            </div>
           </div>
 
           <div className="relative mt-5">
-            <div
-              className={cn(
-                "tabular-nums text-3xl font-bold tracking-tight sm:text-4xl",
-                hidden && "privacy-blur"
-              )}
-              dir="ltr"
-            >
-              {formatMoney(displayHeroAmount, settings.baseCurrency)}
+            <div className="tabular-nums text-3xl font-bold tracking-tight sm:text-4xl" dir="ltr">
+              {formatMoney(displayHeroAmount, settings.baseCurrency, { hidden, language: lang })}
             </div>
-            <p className="mt-1.5 text-xs text-emerald-100/75">
-              {heroMode === "networth"
-                ? isAr
-                  ? "السيولة النقدية + ما لك عند الآخرين − ما عليك"
-                  : "Wallets liquidity + Receivables − Payables"
-                : `${t.dashboard.estimatedInBase} ${settings.baseCurrency} • 1 USD = ${settings.usdToIqdRate.toLocaleString("en-US")} IQD`}
+            <p className="mt-1.5 text-xs text-emerald-100/80">
+              {heroMode === "networth" ? (
+                isAr ? (
+                  "السيولة النقدية + ما لك عند الآخرين − ما عليك"
+                ) : (
+                  "Wallets liquidity + Receivables − Payables"
+                )
+              ) : (
+                <>
+                  {t.dashboard.estimatedInBase} {settings.baseCurrency} •{" "}
+                  <span dir="ltr" className="tabular-nums inline-block [unicode-bidi:isolate]">
+                    1 USD = {settings.usdToIqdRate.toLocaleString("en-US")} IQD
+                  </span>
+                </>
+              )}
             </p>
           </div>
 
-          {/* Horizontal Swipeable Wallet Chips */}
-          <div className="no-scrollbar relative mt-5 flex gap-2.5 overflow-x-auto pb-1">
+          {/* Responsive Wallet Strip — بدون خروج عن حدود العرض على شاشة 390px */}
+          <div className="no-scrollbar relative mt-5 flex w-full max-w-full snap-x snap-mandatory gap-2.5 overflow-x-auto pb-1">
             {activeWallets.map((w) => {
               const bal = calculateWalletBalance(w, transactions);
               return (
                 <Link
                   key={w.id}
                   href="/wallets"
-                  className="flex shrink-0 items-center gap-2.5 rounded-2xl bg-white/10 px-3.5 py-2.5 ring-1 ring-white/15 backdrop-blur-md transition hover:bg-white/18"
+                  className="flex min-w-[160px] shrink-0 snap-start items-center gap-2.5 rounded-2xl bg-white/10 px-3.5 py-2.5 ring-1 ring-white/15 backdrop-blur-md transition hover:bg-white/18"
                 >
                   <span
-                    className="flex h-7 w-7 items-center justify-center rounded-xl text-white shadow-xs"
+                    aria-hidden="true"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-white shadow-xs"
                     style={{ backgroundColor: w.color }}
                   >
-                    <WalletIcon className="h-3.5 w-3.5" />
+                    <WalletIcon className="h-4 w-4" />
                   </span>
-                  <div>
-                    <p className="text-[10px] font-medium text-emerald-100/80">{w.name}</p>
-                    <p
-                      dir="ltr"
-                      className={cn("tabular-nums text-xs font-bold", hidden && "privacy-blur")}
-                    >
-                      {formatMoney(bal, w.currency)}
+                  <div className="min-w-0">
+                    <p className="truncate text-[11px] font-medium text-emerald-100/85">{w.name}</p>
+                    <p dir="ltr" className="tabular-nums text-xs font-bold">
+                      {formatMoney(bal, w.currency, { hidden, language: lang })}
                     </p>
                   </div>
                 </Link>
@@ -284,7 +281,7 @@ export default function DashboardPage() {
         </section>
 
         {/* Quick Actions Bar */}
-        <section className="grid grid-cols-4 gap-2.5 sm:gap-3">
+        <section className="grid grid-cols-4 gap-2 sm:gap-3">
           {[
             {
               label: t.dashboard.addExpense,
@@ -317,48 +314,54 @@ export default function DashboardPage() {
                 key={act.type}
                 type="button"
                 onClick={() => openQuickAddRef.current?.({ type: act.type })}
-                className="kanz-card flex flex-col items-center gap-2 rounded-3xl p-3.5 text-center transition hover:-translate-y-0.5 hover:border-emerald-500/40 active:scale-95"
+                className="kanz-card flex min-h-[82px] flex-col items-center justify-center gap-2 rounded-3xl p-3 text-center transition hover:-translate-y-0.5 hover:border-emerald-500/40 active:scale-95"
               >
                 <span
+                  aria-hidden="true"
                   className={cn(
-                    "flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br",
+                    "flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br",
                     act.bg
                   )}
                 >
                   <Icon className="h-5 w-5" />
                 </span>
-                <span className="text-xs font-bold">{act.label}</span>
+                <span className="text-[11px] font-bold sm:text-xs">{act.label}</span>
               </button>
             );
           })}
         </section>
 
-        {/* Debts Overview Cards (Owed to You vs You Owe) */}
+        {/* Debts Overview Cards (Accurate Arabic Plurals + DOM Redacted Privacy) */}
         <section className="grid grid-cols-2 gap-3 sm:gap-4">
           <Link
             href="/debts"
             className="kanz-card group rounded-3xl p-4 transition hover:border-emerald-500/40 sm:p-5"
           >
-            <div className="flex items-center justify-between gap-2">
-              <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span
+                aria-hidden="true"
+                className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+              >
                 <ArrowDownLeft className="h-5 w-5" />
               </span>
-              <span className="rounded-xl bg-[var(--bg-muted)] px-2 py-1 text-[10px] font-bold text-[var(--text-secondary)]">
-                {debtSummary.individualsCount + debtSummary.companiesCount}{" "}
-                {isAr ? "حساب" : "accts"}
+              <span className="rounded-xl bg-[var(--bg-muted)] px-2.5 py-1 text-[11px] font-bold text-[var(--text-secondary)]">
+                {formatAccountCount(
+                  debtSummary.individualsCount + debtSummary.companiesCount,
+                  lang
+                )}
               </span>
             </div>
             <p className="mt-3 text-xs font-semibold text-[var(--text-secondary)]">
               {t.dashboard.owedToYou}
             </p>
             <p
-              className={cn(
-                "tabular-nums mt-1 text-xl font-bold text-emerald-600 dark:text-emerald-400 sm:text-2xl",
-                hidden && "privacy-blur"
-              )}
+              className="tabular-nums mt-1 text-lg font-bold text-emerald-600 dark:text-emerald-400 sm:text-2xl"
               dir="ltr"
             >
-              {formatMoney(debtSummary.owedToYouInBase, settings.baseCurrency)}
+              {formatMoney(debtSummary.owedToYouInBase, settings.baseCurrency, {
+                hidden,
+                language: lang,
+              })}
             </p>
           </Link>
 
@@ -366,8 +369,11 @@ export default function DashboardPage() {
             href="/debts"
             className="kanz-card group rounded-3xl p-4 transition hover:border-rose-500/40 sm:p-5"
           >
-            <div className="flex items-center justify-between gap-2">
-              <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-rose-500/12 text-rose-600 dark:text-rose-400">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span
+                aria-hidden="true"
+                className="flex h-10 w-10 items-center justify-center rounded-2xl bg-rose-500/12 text-rose-600 dark:text-rose-400"
+              >
                 <ArrowUpRight className="h-5 w-5" />
               </span>
               {debtSummary.overdueCount > 0 && (
@@ -381,73 +387,76 @@ export default function DashboardPage() {
               {t.dashboard.youOwe}
             </p>
             <p
-              className={cn(
-                "tabular-nums mt-1 text-xl font-bold text-rose-600 dark:text-rose-400 sm:text-2xl",
-                hidden && "privacy-blur"
-              )}
+              className="tabular-nums mt-1 text-lg font-bold text-rose-600 dark:text-rose-400 sm:text-2xl"
               dir="ltr"
             >
-              {formatMoney(debtSummary.youOweInBase, settings.baseCurrency)}
+              {formatMoney(debtSummary.youOweInBase, settings.baseCurrency, {
+                hidden,
+                language: lang,
+              })}
             </p>
           </Link>
         </section>
 
-        {/* Monthly Cashflow Mini Strip */}
-        <section className="grid grid-cols-3 gap-2.5 sm:gap-3">
-          <div className="kanz-card rounded-2xl p-3.5">
-            <p className="text-[11px] font-semibold text-[var(--text-secondary)]">
+        {/* Monthly Cashflow Summary — أرقام مالية دقيقة كاملة بدون قصّ أو تقريب مضلّل */}
+        <section className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 sm:gap-3">
+          <div className="kanz-card flex items-center justify-between rounded-2xl p-4 sm:block">
+            <p className="text-xs font-semibold text-[var(--text-secondary)]">
               {t.dashboard.incomeMonth}
             </p>
             <p
-              className={cn(
-                "tabular-nums mt-1 text-sm font-bold text-emerald-600 dark:text-emerald-400 sm:text-base",
-                hidden && "privacy-blur"
-              )}
+              className="tabular-nums text-base font-bold text-emerald-600 dark:text-emerald-400 sm:mt-1.5"
               dir="ltr"
             >
-              {formatMoney(monthlyStats.income, settings.baseCurrency, { compact: true })}
+              {formatMoney(monthlyStats.income, settings.baseCurrency, {
+                hidden,
+                language: lang,
+              })}
             </p>
           </div>
-          <div className="kanz-card rounded-2xl p-3.5">
-            <p className="text-[11px] font-semibold text-[var(--text-secondary)]">
+          <div className="kanz-card flex items-center justify-between rounded-2xl p-4 sm:block">
+            <p className="text-xs font-semibold text-[var(--text-secondary)]">
               {t.dashboard.expenseMonth}
             </p>
             <p
-              className={cn(
-                "tabular-nums mt-1 text-sm font-bold text-rose-600 dark:text-rose-400 sm:text-base",
-                hidden && "privacy-blur"
-              )}
+              className="tabular-nums text-base font-bold text-rose-600 dark:text-rose-400 sm:mt-1.5"
               dir="ltr"
             >
-              {formatMoney(monthlyStats.expense, settings.baseCurrency, { compact: true })}
+              {formatMoney(monthlyStats.expense, settings.baseCurrency, {
+                hidden,
+                language: lang,
+              })}
             </p>
           </div>
-          <div className="kanz-card rounded-2xl p-3.5">
-            <p className="text-[11px] font-semibold text-[var(--text-secondary)]">
+          <div className="kanz-card flex items-center justify-between rounded-2xl p-4 sm:block">
+            <p className="text-xs font-semibold text-[var(--text-secondary)]">
               {t.dashboard.netMonth}
             </p>
             <p
               className={cn(
-                "tabular-nums mt-1 text-sm font-bold sm:text-base",
+                "tabular-nums text-base font-bold sm:mt-1.5",
                 monthlyStats.net >= 0
                   ? "text-emerald-600 dark:text-emerald-400"
-                  : "text-rose-600 dark:text-rose-400",
-                hidden && "privacy-blur"
+                  : "text-rose-600 dark:text-rose-400"
               )}
               dir="ltr"
             >
-              {formatMoney(monthlyStats.net, settings.baseCurrency, { signed: true, compact: true })}
+              {formatMoney(monthlyStats.net, settings.baseCurrency, {
+                hidden,
+                signed: true,
+                language: lang,
+              })}
             </p>
           </div>
         </section>
 
         {/* Date-Grouped Recent Transactions Timeline */}
         <section className="kanz-card rounded-3xl p-5">
-          <div className="mb-4 flex items-center justify-between">
+          <div className="mb-3 flex items-center justify-between">
             <h2 className="text-base font-bold">{t.dashboard.recentTransactions}</h2>
             <Link
               href="/wallets"
-              className="text-xs font-bold text-emerald-600 hover:underline dark:text-emerald-400"
+              className="inline-flex min-h-[44px] items-center rounded-xl px-3 text-xs font-bold text-emerald-600 hover:bg-emerald-500/10 dark:text-emerald-400"
             >
               {t.common.viewAll}
             </Link>
@@ -461,14 +470,14 @@ export default function DashboardPage() {
                 <button
                   type="button"
                   onClick={() => openQuickAddRef.current?.({ type: "expense" })}
-                  className="rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-700"
+                  className="min-h-[44px] rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-700"
                 >
                   + {t.tx.quickAddTitle}
                 </button>
                 <button
                   type="button"
                   onClick={() => void loadDemoData()}
-                  className="rounded-xl border border-[var(--border-subtle)] px-4 py-2.5 text-xs font-bold hover:bg-[var(--bg-muted)]"
+                  className="min-h-[44px] rounded-xl border border-[var(--border-subtle)] px-4 py-2.5 text-xs font-bold hover:bg-[var(--bg-muted)]"
                 >
                   {isAr ? "عرض بيانات تجريبية" : "Try Demo Data"}
                 </button>
@@ -491,18 +500,19 @@ export default function DashboardPage() {
                       return (
                         <div
                           key={tx.id}
-                          className="group flex items-center justify-between gap-3 py-3"
+                          className="group flex items-center justify-between gap-2 py-2.5"
                         >
                           <button
                             type="button"
                             onClick={() => openQuickAddRef.current?.({ editTx: tx })}
-                            className="flex min-w-0 flex-1 items-center gap-3 text-start"
+                            className="flex min-h-[44px] min-w-0 flex-1 items-center gap-3 text-start"
                           >
                             {contact ? (
                               <ContactAvatar name={contact.name} kind={contact.kind} size="sm" />
                             ) : (
                               <div
-                                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white"
+                                aria-hidden="true"
+                                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white"
                                 style={{
                                   backgroundColor: isTransfer
                                     ? "#4F46E5"
@@ -518,7 +528,9 @@ export default function DashboardPage() {
                             )}
 
                             <div className="min-w-0">
-                              <p className="truncate text-sm font-bold">{tx.title}</p>
+                              <p className="truncate text-sm font-bold">
+                                <bdi>{tx.title}</bdi>
+                              </p>
                               <p className="truncate text-[11px] text-[var(--text-secondary)]">
                                 {contact
                                   ? contact.name
@@ -531,7 +543,7 @@ export default function DashboardPage() {
                             </div>
                           </button>
 
-                          <div className="flex shrink-0 items-center gap-1.5">
+                          <div className="flex shrink-0 items-center gap-1">
                             <span
                               dir="ltr"
                               className={cn(
@@ -540,28 +552,28 @@ export default function DashboardPage() {
                                   ? "text-indigo-500"
                                   : isPositive
                                     ? "text-emerald-600 dark:text-emerald-400"
-                                    : "text-rose-600 dark:text-rose-400",
-                                hidden && "privacy-blur"
+                                    : "text-rose-600 dark:text-rose-400"
                               )}
                             >
-                              {isTransfer ? "" : isPositive ? "+" : "-"}
-                              {formatMoney(tx.amount, tx.currency)}
+                              {hidden
+                                ? "••••••"
+                                : `${isTransfer ? "" : isPositive ? "+" : "-"}${formatMoney(tx.amount, tx.currency, { language: lang })}`}
                             </span>
                             <button
                               type="button"
                               onClick={() => openQuickAddRef.current?.({ editTx: tx })}
-                              className="rounded-lg p-1.5 text-[var(--text-secondary)] opacity-60 transition hover:bg-[var(--bg-card)] hover:text-emerald-600 hover:opacity-100"
-                              aria-label={t.common.edit}
+                              className="flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-secondary)] transition hover:bg-[var(--bg-card)] hover:text-emerald-600"
+                              aria-label={`${t.common.edit}: ${tx.title}`}
                             >
-                              <Pencil className="h-3.5 w-3.5" />
+                              <Pencil className="h-4 w-4" />
                             </button>
                             <button
                               type="button"
                               onClick={() => void deleteTransaction(tx.id)}
-                              className="rounded-lg p-1.5 text-[var(--text-secondary)] opacity-60 transition hover:bg-rose-500/10 hover:text-rose-500 hover:opacity-100"
-                              aria-label={t.common.delete}
+                              className="flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-secondary)] transition hover:bg-rose-500/10 hover:text-rose-500"
+                              aria-label={`${t.common.delete}: ${tx.title}`}
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
+                              <Trash2 className="h-4 w-4" />
                             </button>
                           </div>
                         </div>

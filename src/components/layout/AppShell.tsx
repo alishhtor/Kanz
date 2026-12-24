@@ -11,6 +11,7 @@ import {
   EyeOff,
   Home,
   Languages,
+  LogIn,
   Moon,
   Plus,
   RotateCcw,
@@ -55,6 +56,10 @@ export function AppShell({
     cloudUser,
     syncStatus,
     toast,
+    authModalOpen,
+    authModalMode,
+    openAuthModal,
+    closeAuthModal,
     toggleLanguage,
     toggleTheme,
     togglePrivacyMode,
@@ -62,7 +67,6 @@ export function AppShell({
 
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [quickAddOpts, setQuickAddOpts] = useState<QuickAddTriggerOptions>({ type: "expense" });
-  const [authModalOpen, setAuthModalOpen] = useState(false);
 
   const openQuickAdd = (opts: QuickAddTriggerOptions = { type: "expense" }) => {
     setQuickAddOpts(opts);
@@ -92,7 +96,6 @@ export function AppShell({
     return <PinLockScreen />;
   }
 
-  // تجربة الترحيب التفاعلية لأول مرة فقط عندما تكون الخزنة فارغة
   if (
     !settings.onboardingCompleted &&
     transactions.length === 0 &&
@@ -125,12 +128,7 @@ export function AppShell({
             <ShieldCheck className="h-6 w-6" />
           </div>
           <div>
-            <div className="flex items-center gap-2">
-              <span className="text-xl font-bold tracking-tight">{t.appName}</span>
-              <span className="rounded-full bg-emerald-500/12 px-2 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
-                AES-256
-              </span>
-            </div>
+            <span className="text-xl font-bold tracking-tight">{t.appName}</span>
             <p className="text-[11px] text-[var(--text-secondary)]">{t.appTagline}</p>
           </div>
         </Link>
@@ -138,7 +136,7 @@ export function AppShell({
         <button
           type="button"
           onClick={() => openQuickAdd({ type: "expense" })}
-          className="mb-5 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-600 to-emerald-500 px-4 py-3.5 text-sm font-bold text-white shadow-lg shadow-emerald-600/25 transition hover:brightness-105 active:scale-[0.98]"
+          className="mb-5 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-600 to-emerald-500 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-emerald-600/25 transition hover:brightness-105 active:scale-[0.98]"
         >
           <Plus className="h-4.5 w-4.5" />
           <span>{t.tx.quickAddTitle}</span>
@@ -153,7 +151,7 @@ export function AppShell({
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "flex items-center gap-3 rounded-2xl px-3.5 py-3 text-sm font-semibold transition",
+                  "flex min-h-[44px] items-center gap-3 rounded-2xl px-3.5 py-2.5 text-sm font-semibold transition",
                   active
                     ? "bg-emerald-500/12 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
                     : "text-[var(--text-secondary)] hover:bg-[var(--bg-muted)] hover:text-[var(--text-primary)]"
@@ -178,8 +176,8 @@ export function AppShell({
                       ? "جارٍ المزامنة..."
                       : "Syncing..."
                     : isAr
-                      ? "سحابة مشفّرة نشطة"
-                      : "Encrypted Cloud Active"}
+                      ? "المزامنة السحابية نشطة"
+                      : "Cloud Sync Active"}
                 </span>
               </div>
               <p className="mt-1 truncate text-[11px] text-[var(--text-secondary)]">
@@ -190,14 +188,14 @@ export function AppShell({
             <div>
               <div className="flex items-center gap-2 text-xs font-bold text-amber-600 dark:text-amber-400">
                 <CloudOff className="h-4 w-4 shrink-0" />
-                <span>{isAr ? "خزنة محلية مشفّرة" : "Local Vault Only"}</span>
+                <span>{isAr ? "تخزين محلي فقط" : "Local Storage Only"}</span>
               </div>
               <button
                 type="button"
-                onClick={() => setAuthModalOpen(true)}
-                className="mt-2 w-full rounded-xl bg-emerald-600/12 py-2 text-[11px] font-bold text-emerald-700 transition hover:bg-emerald-600/20 dark:text-emerald-300"
+                onClick={() => openAuthModal("register")}
+                className="mt-2 min-h-[44px] w-full rounded-xl bg-emerald-600/12 px-3 py-2 text-xs font-bold text-emerald-700 transition hover:bg-emerald-600/20 dark:text-emerald-300"
               >
-                {isAr ? "تفعيل المزامنة السحابية مجاناً" : "Enable Free Cloud Sync"}
+                {isAr ? "تفعيل المزامنة السحابية" : "Enable Cloud Sync"}
               </button>
             </div>
           )}
@@ -206,64 +204,69 @@ export function AppShell({
 
       {/* Main Content Area */}
       <div className="flex min-h-screen flex-col lg:ps-68">
-        {/* Top Bar */}
-        <header className="no-print sticky top-0 z-20 border-b border-[var(--border-subtle)] bg-[var(--bg-page)]/80 backdrop-blur-xl">
-          <div className="mx-auto flex h-15 max-w-5xl items-center justify-between px-4 sm:px-6">
-            <div className="flex items-center gap-2.5 lg:hidden">
-              <div className="kanz-hero-vault flex h-9 w-9 items-center justify-center rounded-xl text-amber-300 shadow-xs">
+        {/* Top Bar (44x44px touch targets everywhere + BiDi isolated exchange rate) */}
+        <header className="no-print sticky top-0 z-20 border-b border-[var(--border-subtle)] bg-[var(--bg-page)]/85 backdrop-blur-xl">
+          <div className="mx-auto flex min-h-16 max-w-5xl items-center justify-between gap-2 px-3 sm:px-6">
+            <div className="flex min-w-0 items-center gap-2.5 lg:hidden">
+              <Link
+                href="/"
+                aria-label={t.appName}
+                className="kanz-hero-vault flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-amber-300 shadow-xs"
+              >
                 <ShieldCheck className="h-5 w-5" />
-              </div>
-              <div>
-                <div className="text-sm font-bold leading-tight">{t.appName}</div>
-                <button
-                  type="button"
-                  onClick={() => (!cloudUser ? setAuthModalOpen(true) : undefined)}
-                  className="flex items-center gap-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400"
-                >
+              </Link>
+              <div className="min-w-0">
+                <div className="truncate text-sm font-bold leading-tight">{t.appName}</div>
+                <div className="flex items-center gap-1 text-[10px] font-semibold text-[var(--text-secondary)]">
                   <span
                     className={cn(
-                      "h-1.5 w-1.5 rounded-full",
+                      "h-1.5 w-1.5 shrink-0 rounded-full",
                       cloudUser ? "bg-emerald-500" : "bg-amber-500"
                     )}
                   />
-                  <span>
+                  <span className="truncate">
                     {cloudUser
                       ? isAr
-                        ? "متصل ومشفّر"
-                        : "Cloud Synced"
+                        ? "متصل"
+                        : "Synced"
                       : isAr
-                        ? "تفعيل السحابة"
-                        : "Enable Cloud"}
+                        ? "محلي"
+                        : "Local"}
                   </span>
-                </button>
+                </div>
               </div>
             </div>
 
             <div className="hidden items-center gap-2.5 lg:flex">
               <span className="text-sm font-bold">{settings.ownerDisplayName}</span>
-              <span className="rounded-full bg-[var(--bg-muted)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-secondary)]">
+              <span
+                dir="ltr"
+                className="tabular-nums inline-block rounded-full bg-[var(--bg-muted)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-secondary)] [unicode-bidi:isolate]"
+              >
                 1 USD = {settings.usdToIqdRate.toLocaleString("en-US")} IQD
               </span>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1.5">
+              {/* زر تسجيل دخول ظاهر وواضح على الهاتف والحاسوب */}
               {!cloudUser && (
                 <button
                   type="button"
-                  onClick={() => setAuthModalOpen(true)}
-                  className="hidden h-9 items-center gap-1.5 rounded-xl bg-emerald-600/12 px-3 text-xs font-bold text-emerald-700 transition hover:bg-emerald-600/20 dark:text-emerald-300 sm:inline-flex"
+                  onClick={() => openAuthModal("login")}
+                  className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-emerald-600/12 px-3 text-xs font-bold text-emerald-700 transition hover:bg-emerald-600/20 dark:text-emerald-300"
                 >
-                  <Cloud className="h-3.5 w-3.5" />
-                  <span>{isAr ? "تسجيل الدخول" : "Sign In"}</span>
+                  <LogIn className="h-4 w-4" />
+                  <span>{isAr ? "دخول" : "Sign In"}</span>
                 </button>
               )}
 
               <button
                 type="button"
                 onClick={() => void togglePrivacyMode()}
+                aria-label={t.settings.privacyMask}
                 title={t.settings.privacyMask}
                 className={cn(
-                  "flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] transition hover:bg-[var(--bg-muted)]",
+                  "flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] transition hover:bg-[var(--bg-muted)]",
                   settings.privacyMode &&
                     "border-amber-500/40 bg-amber-500/12 text-amber-600 dark:text-amber-400"
                 )}
@@ -274,8 +277,9 @@ export function AppShell({
               <button
                 type="button"
                 onClick={() => void toggleLanguage()}
+                aria-label={isAr ? "Switch to English" : "التبديل للعربية"}
                 title={t.settings.language}
-                className="flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-xs font-bold transition hover:bg-[var(--bg-muted)]"
+                className="flex h-11 items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-xs font-bold transition hover:bg-[var(--bg-muted)]"
               >
                 <Languages className="h-3.5 w-3.5" />
                 <span>{isAr ? "EN" : "عربي"}</span>
@@ -284,8 +288,9 @@ export function AppShell({
               <button
                 type="button"
                 onClick={() => void toggleTheme()}
+                aria-label={t.settings.theme}
                 title={t.settings.theme}
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] transition hover:bg-[var(--bg-muted)]"
+                className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] transition hover:bg-[var(--bg-muted)]"
               >
                 {settings.theme === "dark" ? (
                   <Sun className="h-4 w-4 text-amber-400" />
@@ -296,9 +301,10 @@ export function AppShell({
 
               <Link
                 href="/settings"
+                aria-label={t.nav.settings}
                 title={t.nav.settings}
                 className={cn(
-                  "flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] transition hover:bg-[var(--bg-muted)] lg:hidden",
+                  "flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] transition hover:bg-[var(--bg-muted)] lg:hidden",
                   isRouteActive("/settings") &&
                     "border-emerald-500/40 bg-emerald-500/12 text-emerald-600"
                 )}
@@ -309,14 +315,17 @@ export function AppShell({
           </div>
         </header>
 
-        {/* Page Content */}
-        <main className="animate-kanz-fade mx-auto w-full max-w-5xl flex-1 px-4 pb-28 pt-5 sm:px-6 lg:pb-10">
+        {/* Page Content — مسافة سفلية كافية فوق الشريط العائم على الشاشات <1024px */}
+        <main className="animate-kanz-fade mx-auto w-full max-w-5xl flex-1 px-4 pb-[calc(116px+env(safe-area-inset-bottom))] pt-5 sm:px-6 lg:pb-12">
           {children}
         </main>
       </div>
 
-      {/* Floating Glass Mobile Bottom Navigation */}
-      <nav className="no-print fixed inset-x-3 bottom-3 z-30 mx-auto max-w-md rounded-[1.75rem] border border-[var(--border-subtle)] bg-[var(--bg-card)]/90 px-2 py-1.5 shadow-2xl shadow-black/15 backdrop-blur-xl lg:hidden">
+      {/* Floating Glass Mobile Bottom Navigation (z-30 — أسفل دائماً من النوافذ المنبثقة z-60) */}
+      <nav
+        aria-label={isAr ? "التنقل الرئيسي" : "Main navigation"}
+        className="no-print fixed inset-x-3 bottom-3 z-30 mx-auto max-w-md rounded-[1.75rem] border border-[var(--border-subtle)] bg-[var(--bg-card)]/92 px-2 py-1.5 shadow-2xl shadow-black/15 backdrop-blur-xl lg:hidden"
+      >
         <div className="grid grid-cols-5 items-center">
           {[navItems[0], navItems[1]].map((item) => {
             const Icon = item.icon;
@@ -326,7 +335,7 @@ export function AppShell({
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "flex flex-col items-center justify-center gap-0.5 rounded-2xl py-2 text-[11px] font-semibold transition",
+                  "flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-2xl py-1.5 text-[11px] font-semibold transition",
                   active
                     ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
                     : "text-[var(--text-secondary)]"
@@ -357,7 +366,7 @@ export function AppShell({
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "flex flex-col items-center justify-center gap-0.5 rounded-2xl py-2 text-[11px] font-semibold transition",
+                  "flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-2xl py-1.5 text-[11px] font-semibold transition",
                   active
                     ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
                     : "text-[var(--text-secondary)]"
@@ -371,32 +380,36 @@ export function AppShell({
         </div>
       </nav>
 
-      {/* Quick Add / Edit Bottom Sheet */}
+      {/* Quick Add / Edit Bottom Sheet (z-60) */}
       <QuickAddModal
         open={quickAddOpen}
         options={quickAddOpts}
         onClose={() => setQuickAddOpen(false)}
       />
 
-      {/* Zero-Config Encrypted Cloud Auth Modal */}
+      {/* Global Cloud Auth Modal (z-60) */}
       <CloudAuthModal
         open={authModalOpen}
-        initialMode="register"
-        onClose={() => setAuthModalOpen(false)}
+        initialMode={authModalMode}
+        onClose={closeAuthModal}
       />
 
-      {/* Toast + Undo Snackbar */}
+      {/* Toast + Undo Snackbar (فوق الشريط السفلي بدون تداخل) */}
       {toast && (
-        <div className="no-print fixed bottom-24 left-1/2 z-50 w-max max-w-[92vw] -translate-x-1/2 lg:bottom-6">
-          <div className="animate-kanz-fade flex items-center gap-3 rounded-2xl bg-slate-900 px-4 py-3 text-xs font-semibold text-white shadow-2xl dark:bg-emerald-700">
+        <div className="no-print pointer-events-none fixed inset-x-4 bottom-28 z-[70] flex justify-center lg:bottom-6">
+          <div
+            role="status"
+            aria-live="polite"
+            className="animate-kanz-fade pointer-events-auto flex max-w-md items-center gap-3 rounded-2xl bg-slate-900 px-4 py-3 text-xs font-semibold text-white shadow-2xl dark:bg-emerald-700"
+          >
             <span>{toast.message}</span>
             {toast.undoLabel && toast.onUndo && (
               <button
                 type="button"
                 onClick={toast.onUndo}
-                className="inline-flex items-center gap-1 rounded-xl bg-white/15 px-2.5 py-1 text-xs font-bold text-amber-300 transition hover:bg-white/25"
+                className="inline-flex min-h-[36px] items-center gap-1 rounded-xl bg-white/15 px-3 py-1.5 text-xs font-bold text-amber-300 transition hover:bg-white/25"
               >
-                <RotateCcw className="h-3 w-3" />
+                <RotateCcw className="h-3.5 w-3.5" />
                 <span>{toast.undoLabel}</span>
               </button>
             )}

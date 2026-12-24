@@ -9,6 +9,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   CheckCircle2,
+  Cloud,
   Copy,
   ExternalLink,
   Link2,
@@ -44,6 +45,7 @@ export default function ContactLedgerPage() {
     settings,
     t,
     cloudUser,
+    openAuthModal,
     deleteContact,
     deleteTransaction,
     enableOrRefreshContactShare,
@@ -57,6 +59,7 @@ export default function ContactLedgerPage() {
   const [showQr, setShowQr] = useState(false);
 
   const isAr = settings.language === "ar";
+  const lang = settings.language;
   const hidden = settings.privacyMode;
 
   const contact = useMemo(
@@ -82,7 +85,7 @@ export default function ContactLedgerPage() {
           <p className="text-sm text-[var(--text-secondary)]">{t.common.noData}</p>
           <Link
             href="/debts"
-            className="mt-4 inline-block rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white"
+            className="mt-4 inline-flex min-h-[44px] items-center rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white"
           >
             {t.common.back}
           </Link>
@@ -111,15 +114,13 @@ export default function ContactLedgerPage() {
       contactName: contact.name,
       ownerName: settings.ownerDisplayName,
       balancesByCurrency: ledger.balancesByCurrency,
-      shareUrl: url || undefined,
-      language: settings.language,
+      shareUrl: cloudUser ? url || undefined : undefined,
+      language: lang,
     });
     window.open(wa, "_blank", "noopener,noreferrer");
   };
 
   const handleQuickSettle = (curr: CurrencyCode, balance: number) => {
-    // balance > 0: لك عنده -> لتسديده نسجل "استلمت" بنفس المبلغ
-    // balance < 0: عليك له -> لتسديده نسجل "أعطيت" بنفس المبلغ
     openQuickAddRef.current?.({
       type: balance > 0 ? "debt_received" : "debt_given",
       contactId: contact.id,
@@ -136,7 +137,7 @@ export default function ContactLedgerPage() {
         <div className="no-print flex flex-wrap items-center justify-between gap-2">
           <Link
             href="/debts"
-            className="kanz-card inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold hover:bg-[var(--bg-muted)]"
+            className="kanz-card inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold hover:bg-[var(--bg-muted)]"
           >
             <BackIcon className="h-4 w-4" />
             <span>{t.common.back}</span>
@@ -146,22 +147,23 @@ export default function ContactLedgerPage() {
             <button
               type="button"
               onClick={() => window.print()}
-              className="kanz-card inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold hover:bg-[var(--bg-muted)]"
+              className="kanz-card inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold hover:bg-[var(--bg-muted)]"
             >
-              <Printer className="h-3.5 w-3.5" />
+              <Printer className="h-4 w-4" />
               <span>{t.common.printPdf}</span>
             </button>
             <button
               type="button"
               onClick={() => setConfirmDeleteContact(true)}
-              className="inline-flex items-center gap-1 rounded-xl border border-rose-500/25 bg-rose-500/10 px-3 py-2 text-xs font-bold text-rose-600 hover:bg-rose-500/20"
+              aria-label={`${t.common.delete}: ${contact.name}`}
+              className="flex h-11 w-11 items-center justify-center rounded-xl border border-rose-500/25 bg-rose-500/10 text-rose-600 hover:bg-rose-500/20"
             >
-              <Trash2 className="h-3.5 w-3.5" />
+              <Trash2 className="h-4 w-4" />
             </button>
           </div>
         </div>
 
-        {/* Contact Header & Balance Card */}
+        {/* Contact Header & Balance Card (BiDi isolated phone & reg number) */}
         <section className="print-card kanz-card rounded-3xl p-5">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="flex items-center gap-3.5">
@@ -173,10 +175,22 @@ export default function ContactLedgerPage() {
                     {contact.kind === "company" ? t.debts.company : t.debts.individual}
                   </span>
                 </div>
-                <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                  {[contact.phone, contact.companyRegNo, contact.address].filter(Boolean).join(" • ") ||
-                    t.debts.statementTitle}
-                </p>
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--text-secondary)]">
+                  {contact.phone && (
+                    <span dir="ltr" className="tabular-nums inline-block [unicode-bidi:isolate]">
+                      {contact.phone}
+                    </span>
+                  )}
+                  {contact.companyRegNo && (
+                    <span dir="ltr" className="inline-block [unicode-bidi:isolate]">
+                      • {contact.companyRegNo}
+                    </span>
+                  )}
+                  {contact.address && <span>• {contact.address}</span>}
+                  {!contact.phone && !contact.companyRegNo && !contact.address && (
+                    <span>{t.debts.statementTitle}</span>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -204,16 +218,13 @@ export default function ContactLedgerPage() {
                       <button
                         type="button"
                         onClick={() => handleQuickSettle(curr, val)}
-                        className="no-print rounded-lg bg-white/70 px-2 py-0.5 text-[10px] font-bold text-slate-900 shadow-2xs transition hover:bg-white dark:bg-black/30 dark:text-white"
+                        className="no-print min-h-[28px] rounded-lg bg-white/75 px-2.5 py-0.5 text-[11px] font-bold text-slate-900 shadow-2xs transition hover:bg-white dark:bg-black/30 dark:text-white"
                       >
                         {isAr ? "تسديد كامل" : "Settle"}
                       </button>
                     </div>
-                    <p
-                      className={cn("tabular-nums mt-0.5 text-lg font-bold", hidden && "privacy-blur")}
-                      dir="ltr"
-                    >
-                      {formatMoney(Math.abs(val), curr)}
+                    <p className="tabular-nums mt-0.5 text-lg font-bold" dir="ltr">
+                      {formatMoney(Math.abs(val), curr, { hidden, language: lang })}
                     </p>
                   </div>
                 ))
@@ -226,7 +237,7 @@ export default function ContactLedgerPage() {
             <button
               type="button"
               onClick={() => openQuickAddRef.current?.({ type: "debt_given", contactId: contact.id })}
-              className="flex items-center justify-center gap-2 rounded-2xl bg-amber-600 px-4 py-3.5 text-xs font-bold text-white shadow-md shadow-amber-600/20 transition hover:bg-amber-700 active:scale-[0.98] sm:text-sm"
+              className="flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-amber-600 px-4 py-3 text-xs font-bold text-white shadow-md shadow-amber-600/20 transition hover:bg-amber-700 active:scale-[0.98] sm:text-sm"
             >
               <ArrowUpRight className="h-4 w-4" />
               <span>{t.debts.gaveBtn}</span>
@@ -234,7 +245,7 @@ export default function ContactLedgerPage() {
             <button
               type="button"
               onClick={() => openQuickAddRef.current?.({ type: "debt_received", contactId: contact.id })}
-              className="flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 py-3.5 text-xs font-bold text-white shadow-md shadow-emerald-600/20 transition hover:bg-emerald-700 active:scale-[0.98] sm:text-sm"
+              className="flex min-h-[48px] items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 py-3 text-xs font-bold text-white shadow-md shadow-emerald-600/20 transition hover:bg-emerald-700 active:scale-[0.98] sm:text-sm"
             >
               <ArrowDownLeft className="h-4 w-4" />
               <span>{t.debts.receivedBtn}</span>
@@ -242,7 +253,7 @@ export default function ContactLedgerPage() {
           </div>
         </section>
 
-        {/* Encrypted Live Share Link + QR Code Card */}
+        {/* Live Share Link Card — صادق 100%: لا يعرض شارة «مباشر» قبل تسجيل الدخول السحابي */}
         <section className="no-print kanz-card rounded-3xl border-emerald-500/25 bg-gradient-to-br from-emerald-500/8 to-transparent p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex items-start gap-3">
@@ -250,12 +261,24 @@ export default function ContactLedgerPage() {
                 <Link2 className="h-5 w-5" />
               </div>
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <h2 className="text-sm font-bold">{t.debts.liveLinkTitle}</h2>
                   {contact.shareEnabled && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
-                      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
-                      {t.common.liveBadge}
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-bold",
+                        cloudUser
+                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                          : "bg-amber-500/15 text-amber-800 dark:text-amber-300"
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          "h-1.5 w-1.5 rounded-full",
+                          cloudUser ? "animate-pulse bg-emerald-500" : "bg-amber-500"
+                        )}
+                      />
+                      {cloudUser ? t.common.liveBadge : t.common.localPreviewBadge}
                     </span>
                   )}
                 </div>
@@ -269,21 +292,43 @@ export default function ContactLedgerPage() {
               <button
                 type="button"
                 onClick={() => void enableOrRefreshContactShare(contact.id)}
-                className="rounded-2xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-700"
+                className="min-h-[44px] rounded-2xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-700"
               >
-                {t.debts.enableLiveLink}
+                {cloudUser
+                  ? t.debts.enableLiveLink
+                  : isAr
+                    ? "معاينة صفحة العميل محلياً"
+                    : "Preview Client Page Locally"}
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => void pauseContactShare(contact.id)}
-                className="inline-flex items-center gap-1.5 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2 text-xs font-bold text-rose-600 hover:bg-rose-500/20"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-2xl border border-rose-500/30 bg-rose-500/10 px-4 py-2 text-xs font-bold text-rose-600 hover:bg-rose-500/20"
               >
                 <PauseCircle className="h-4 w-4" />
                 <span>{t.debts.pauseLiveLink}</span>
               </button>
             )}
           </div>
+
+          {!cloudUser && (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs">
+              <p className="font-semibold text-amber-900 dark:text-amber-200">
+                {isAr
+                  ? "لتتمكن من إرسال الرابط الحي لعميلك وفتحه من هاتفه عبر الإنترنت، فعّل الحساب السحابي أولاً."
+                  : "Sign in to a cloud account so your client can open this live link from their phone online."}
+              </p>
+              <button
+                type="button"
+                onClick={() => openAuthModal("register")}
+                className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2 text-xs font-bold text-white hover:bg-amber-700"
+              >
+                <Cloud className="h-4 w-4" />
+                <span>{isAr ? "تفعيل الحساب السحابي" : "Enable Cloud Account"}</span>
+              </button>
+            </div>
+          )}
 
           {contact.shareEnabled && shareUrl && (
             <div className="mt-4 space-y-3">
@@ -295,40 +340,44 @@ export default function ContactLedgerPage() {
               </div>
 
               <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => void handleCopyLink()}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700"
-                >
-                  <Copy className="h-3.5 w-3.5" />
-                  <span>{t.common.copyLink}</span>
-                </button>
+                {cloudUser && (
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyLink()}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+                  >
+                    <Copy className="h-4 w-4" />
+                    <span>{t.common.copyLink}</span>
+                  </button>
+                )}
 
                 <button
                   type="button"
                   onClick={() => void handleWhatsApp()}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#25D366] px-3.5 py-2 text-xs font-bold text-white hover:brightness-95"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#25D366] px-4 py-2 text-xs font-bold text-white hover:brightness-95"
                 >
-                  <MessageCircle className="h-3.5 w-3.5" />
+                  <MessageCircle className="h-4 w-4" />
                   <span>{t.common.shareWhatsApp}</span>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => setShowQr((v) => !v)}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-2 text-xs font-bold hover:bg-[var(--bg-muted)]"
-                >
-                  <QrCode className="h-3.5 w-3.5 text-emerald-600" />
-                  <span>{isAr ? "باركود QR للمسح المباشر" : "Show QR Code"}</span>
-                </button>
+                {cloudUser && (
+                  <button
+                    type="button"
+                    onClick={() => setShowQr((v) => !v)}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-2 text-xs font-bold hover:bg-[var(--bg-muted)]"
+                  >
+                    <QrCode className="h-4 w-4 text-emerald-600" />
+                    <span>{isAr ? "باركود QR" : "QR Code"}</span>
+                  </button>
+                )}
 
                 <a
                   href={shareUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-2 text-xs font-bold hover:bg-[var(--bg-muted)]"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-2 text-xs font-bold hover:bg-[var(--bg-muted)]"
                 >
-                  <ExternalLink className="h-3.5 w-3.5" />
+                  <ExternalLink className="h-4 w-4" />
                   <span>{t.debts.previewLiveLink}</span>
                 </a>
 
@@ -338,29 +387,29 @@ export default function ContactLedgerPage() {
                     await enableOrRefreshContactShare(contact.id, { rotate: true });
                     showToast(
                       isAr
-                        ? "تم توليد رابط ومفتاح تشفير جديدين وإبطال القديم"
-                        : "Rotated link & key; old link revoked"
+                        ? "تم توليد رابط جديد وإبطال الرابط القديم"
+                        : "Rotated link; old link revoked"
                     );
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-2 text-xs font-bold text-[var(--text-secondary)] hover:bg-[var(--bg-muted)]"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-2 text-xs font-bold text-[var(--text-secondary)] hover:bg-[var(--bg-muted)]"
                 >
-                  <RefreshCw className="h-3.5 w-3.5" />
+                  <RefreshCw className="h-4 w-4" />
                   <span>{t.debts.rotateLink}</span>
                 </button>
               </div>
 
-              {showQr && (
+              {showQr && cloudUser && (
                 <div className="animate-kanz-fade flex flex-col items-center gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 text-center">
                   <QrCodeDisplay value={shareUrl} size={175} />
                   <p className="text-xs font-semibold text-[var(--text-secondary)]">
                     {isAr
-                      ? "اطلب من العميل مسح الرمز بكاميرا هاتفه لفتح كشف الحساب الحي والمشفّر فوراً"
-                      : "Let your client scan this code to open their live encrypted statement immediately"}
+                      ? "اطلب من العميل مسح الرمز بكاميرا هاتفه لفتح كشف الحساب المباشر فوراً"
+                      : "Let your client scan this code to open their live statement immediately"}
                   </p>
                 </div>
               )}
 
-              <label className="flex cursor-pointer items-center gap-2 text-xs text-[var(--text-secondary)]">
+              <label className="flex min-h-[40px] cursor-pointer items-center gap-2 text-xs text-[var(--text-secondary)]">
                 <input
                   type="checkbox"
                   checked={contact.shareIncludeNotes}
@@ -369,18 +418,10 @@ export default function ContactLedgerPage() {
                       includeNotes: e.target.checked,
                     })
                   }
-                  className="rounded accent-emerald-600"
+                  className="h-4 w-4 rounded accent-emerald-600"
                 />
                 <span>{t.debts.includeNotesInLink}</span>
               </label>
-
-              {!cloudUser && (
-                <p className="rounded-xl bg-amber-500/12 px-3 py-2 text-[11px] font-semibold text-amber-800 dark:text-amber-300">
-                  {isAr
-                    ? "ملاحظة: أنت حالياً بوضع الخزنة المحلية — لتفعيل فتح الرابط من هواتف عملائك عبر الإنترنت، سجّل الدخول من زر «تسجيل الدخول» أعلى الصفحة (مجاناً خلال 10 ثوانٍ)."
-                    : "Tip: Sign in to your free encrypted cloud account (top bar) so clients can open this live link from any phone worldwide."}
-                </p>
-              )}
             </div>
           )}
         </section>
@@ -397,9 +438,9 @@ export default function ContactLedgerPage() {
                 const rawTx = txMap.get(entry.id);
                 const isGave = entry.type === "debt_given";
                 return (
-                  <div key={entry.id} className="flex items-start justify-between gap-3 py-3.5">
+                  <div key={entry.id} className="flex items-start justify-between gap-2 py-3.5">
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span
                           className={cn(
                             "rounded-lg px-2 py-0.5 text-[10px] font-bold",
@@ -411,24 +452,28 @@ export default function ContactLedgerPage() {
                           {isGave ? t.debts.gaveBtn : t.debts.receivedBtn}
                         </span>
                         <span className="text-xs text-[var(--text-secondary)]">
-                          {formatShortDate(entry.date, settings.language)}
+                          {formatShortDate(entry.date, lang)}
                         </span>
                       </div>
-                      <p className="mt-1 text-sm font-bold">{entry.title}</p>
+                      <p className="mt-1 text-sm font-bold">
+                        <bdi>{entry.title}</bdi>
+                      </p>
                       {rawTx?.notes && (
                         <p className="mt-0.5 flex items-center gap-1 text-xs text-[var(--text-secondary)]">
                           {rawTx.isPrivateNote && <Lock className="h-3 w-3 text-amber-500" />}
-                          <span>{rawTx.notes}</span>
+                          <span>
+                            <bdi>{rawTx.notes}</bdi>
+                          </span>
                         </p>
                       )}
                       {entry.dueDate && (
                         <p className="mt-0.5 text-[11px] font-semibold text-amber-600 dark:text-amber-400">
-                          {t.common.dueDate}: {formatShortDate(entry.dueDate, settings.language)}
+                          {t.common.dueDate}: {formatShortDate(entry.dueDate, lang)}
                         </p>
                       )}
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-1.5">
+                    <div className="flex shrink-0 items-center gap-1">
                       <div className="text-end">
                         <p
                           dir="ltr"
@@ -436,41 +481,39 @@ export default function ContactLedgerPage() {
                             "tabular-nums text-sm font-bold",
                             isGave
                               ? "text-amber-600 dark:text-amber-400"
-                              : "text-emerald-600 dark:text-emerald-400",
-                            hidden && "privacy-blur"
+                              : "text-emerald-600 dark:text-emerald-400"
                           )}
                         >
-                          {isGave ? "+" : "-"}
-                          {formatMoney(entry.amount, entry.currency)}
+                          {hidden
+                            ? "••••••"
+                            : `${isGave ? "+" : "-"}${formatMoney(entry.amount, entry.currency, { language: lang })}`}
                         </p>
-                        <p
-                          className={cn(
-                            "tabular-nums text-[11px] text-[var(--text-secondary)]",
-                            hidden && "privacy-blur"
-                          )}
-                          dir="ltr"
-                        >
+                        <p className="tabular-nums text-[11px] text-[var(--text-secondary)]" dir="ltr">
                           {t.debts.runningBalance}:{" "}
-                          {formatMoney(entry.runningBalance, entry.currency, { signed: true })}
+                          {formatMoney(entry.runningBalance, entry.currency, {
+                            hidden,
+                            signed: true,
+                            language: lang,
+                          })}
                         </p>
                       </div>
                       {rawTx && (
                         <button
                           type="button"
                           onClick={() => openQuickAddRef.current?.({ editTx: rawTx })}
-                          className="no-print rounded-lg p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-muted)] hover:text-emerald-600"
-                          aria-label={t.common.edit}
+                          aria-label={`${t.common.edit}: ${entry.title}`}
+                          className="no-print flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-muted)] hover:text-emerald-600"
                         >
-                          <Pencil className="h-3.5 w-3.5" />
+                          <Pencil className="h-4 w-4" />
                         </button>
                       )}
                       <button
                         type="button"
                         onClick={() => void deleteTransaction(entry.id)}
-                        className="no-print rounded-lg p-1.5 text-[var(--text-secondary)] hover:bg-rose-500/10 hover:text-rose-500"
-                        aria-label={t.common.delete}
+                        aria-label={`${t.common.delete}: ${entry.title}`}
+                        className="no-print flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-rose-500/10 hover:text-rose-500"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash2 className="h-4 w-4" />
                       </button>
                     </div>
                   </div>

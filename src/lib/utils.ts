@@ -47,6 +47,31 @@ export function formatDateTime(isoDate: string, lang: "ar" | "en"): string {
 }
 
 /**
+ * قواعد الجمع العربي والإنجليزي الدقيقة (مفرد، مثنى، جمع قلة، تمييز)
+ */
+export function formatAccountCount(count: number, lang: "ar" | "en"): string {
+  if (lang === "en") {
+    return count === 1 ? "1 account" : `${count} accounts`;
+  }
+  if (count === 0) return "لا توجد حسابات";
+  if (count === 1) return "حساب واحد";
+  if (count === 2) return "حسابان";
+  if (count >= 3 && count <= 10) return `${count} حسابات`;
+  return `${count} حساباً`;
+}
+
+export function formatEntryCount(count: number, lang: "ar" | "en"): string {
+  if (lang === "en") {
+    return count === 1 ? "1 entry" : `${count} entries`;
+  }
+  if (count === 0) return "لا توجد حركات";
+  if (count === 1) return "حركة واحدة";
+  if (count === 2) return "حركتان";
+  if (count >= 3 && count <= 10) return `${count} حركات`;
+  return `${count} حركة`;
+}
+
+/**
  * حاسبة آمنة لتقييم العمليات البسيطة داخل خانة المبلغ (مثل 25000 + 15000 * 2) بدون eval
  */
 export function evaluateSafeMath(expression: string): number | null {

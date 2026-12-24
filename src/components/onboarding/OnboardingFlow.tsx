@@ -6,6 +6,7 @@ import {
   ArrowRight,
   Cloud,
   Languages,
+  LogIn,
   Moon,
   ShieldCheck,
   Sparkles,
@@ -14,6 +15,7 @@ import {
 } from "lucide-react";
 import { useKanz } from "@/context/KanzProvider";
 import { CloudAuthModal } from "@/components/auth/CloudAuthModal";
+import { CurrencyBadge } from "@/components/ui/CategoryIcon";
 import { cn } from "@/lib/utils";
 
 export function OnboardingFlow() {
@@ -30,14 +32,17 @@ export function OnboardingFlow() {
   const isAr = settings.language === "ar";
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [displayName, setDisplayName] = useState("");
+  const [nameError, setNameError] = useState(false);
   const [iqdStart, setIqdStart] = useState("");
   const [usdStart, setUsdStart] = useState("");
   const [usdRate, setUsdRate] = useState(String(settings.usdToIqdRate || 1500));
-  const [authModalOpen, setAuthModalOpen] = useState(false);
+
+  const [authOpen, setAuthOpen] = useState(false);
+  const [authMode, setAuthMode] = useState<"login" | "register">("register");
 
   const NextIcon = isAr ? ArrowLeft : ArrowRight;
 
-  const finishSetup = async () => {
+  const saveLocalPreferences = async (markComplete: boolean) => {
     const iqdW = wallets.find((w) => w.currency === "IQD");
     const usdW = wallets.find((w) => w.currency === "USD");
     const iqdVal = Number(iqdStart.replace(/,/g, "")) || 0;
@@ -54,16 +59,25 @@ export function OnboardingFlow() {
       ownerDisplayName:
         displayName.trim() || (isAr ? "حسابي في كنز" : "My Kanz Vault"),
       usdToIqdRate: Number(usdRate) > 0 ? Number(usdRate) : 1500,
-      onboardingCompleted: true,
+      ...(markComplete ? { onboardingCompleted: true } : {}),
     });
+  };
+
+  const handleStep1Continue = () => {
+    if (!displayName.trim()) {
+      setNameError(true);
+      return;
+    }
+    setNameError(false);
+    setStep(2);
   };
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-[var(--bg-page)] px-4 py-8">
       <div className="animate-kanz-fade w-full max-w-md">
-        {/* Top Quick Switchers */}
+        {/* Progress & Quick Switchers */}
         <div className="mb-5 flex items-center justify-between">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2" aria-label={`Step ${step} of 3`}>
             {[1, 2, 3].map((idx) => (
               <span
                 key={idx}
@@ -83,7 +97,8 @@ export function OnboardingFlow() {
             <button
               type="button"
               onClick={() => void toggleLanguage()}
-              className="flex h-9 items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-xs font-bold"
+              aria-label={isAr ? "Switch to English" : "التبديل للعربية"}
+              className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-xs font-bold"
             >
               <Languages className="h-3.5 w-3.5" />
               <span>{isAr ? "EN" : "عربي"}</span>
@@ -91,7 +106,8 @@ export function OnboardingFlow() {
             <button
               type="button"
               onClick={() => void toggleTheme()}
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]"
+              aria-label={isAr ? "تبديل المظهر" : "Toggle theme"}
+              className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]"
             >
               {settings.theme === "dark" ? (
                 <Sun className="h-4 w-4 text-amber-400" />
@@ -104,7 +120,7 @@ export function OnboardingFlow() {
 
         {/* Main Card */}
         <div className="kanz-card overflow-hidden rounded-[2rem]">
-          {/* Step 1: Welcome & Identity */}
+          {/* Step 1: Welcome, Returning User Sign-In & Identity */}
           {step === 1 && (
             <div>
               <div className="kanz-hero-vault relative px-6 py-8 text-center text-white">
@@ -116,43 +132,86 @@ export function OnboardingFlow() {
                 </h1>
                 <p className="mt-2 text-xs leading-relaxed text-emerald-100/85">
                   {isAr
-                    ? "محفظتك الذكية ودفتر ديون الأفراد والشركات، بتشفير AES-256 وروابط كشف حساب حية لعملائك."
-                    : "Your encrypted personal wallet & business debt ledger with real-time shareable client links."}
+                    ? "محفظتك الذكية ودفتر ديون الأفراد والشركات، بمزامنة سحابية مشفّرة وروابط كشف حساب حية لعملائك."
+                    : "Your wallet & business debt ledger with encrypted cloud sync and live client links."}
                 </p>
               </div>
 
               <div className="space-y-4 p-6">
+                {/* خيار مباشر للمستخدم الموجود مسبقاً لتسجيل الدخول واستعادة خزنته */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode("login");
+                    setAuthOpen(true);
+                  }}
+                  className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-2xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-3 text-xs font-bold text-emerald-700 transition hover:bg-emerald-500/15 dark:text-emerald-300"
+                >
+                  <LogIn className="h-4 w-4" />
+                  <span>
+                    {isAr
+                      ? "لديك حساب بالفعل؟ تسجيل الدخول واستعادة بياناتك"
+                      : "Already have an account? Sign In & Restore"}
+                  </span>
+                </button>
+
+                <div className="relative flex items-center py-0.5">
+                  <div className="flex-grow border-t border-[var(--border-subtle)]" />
+                  <span className="mx-3 shrink text-[11px] font-semibold text-[var(--text-secondary)]">
+                    {isAr ? "أو ابدأ حساباً جديداً" : "or start fresh"}
+                  </span>
+                  <div className="flex-grow border-t border-[var(--border-subtle)]" />
+                </div>
+
                 <div>
-                  <label className="mb-1.5 block text-xs font-bold text-[var(--text-secondary)]">
-                    {isAr ? "اسمك أو اسم متجرك / شركتك" : "Your Name or Business Name"}
+                  <label
+                    htmlFor="onboard-name"
+                    className="mb-1.5 block text-xs font-bold text-[var(--text-secondary)]"
+                  >
+                    {isAr ? "اسم الحساب أو المتجر" : "Account or Business Name"}
                   </label>
                   <input
+                    id="onboard-name"
                     type="text"
                     value={displayName}
-                    onChange={(e) => setDisplayName(e.target.value)}
+                    onChange={(e) => {
+                      setDisplayName(e.target.value);
+                      if (nameError) setNameError(false);
+                    }}
                     placeholder={isAr ? "مثال: علي — مكتب النور" : "e.g. Ali Trading"}
-                    className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-4 py-3.5 text-sm font-medium outline-none focus:border-emerald-500"
+                    className={cn(
+                      "w-full rounded-2xl border bg-[var(--bg-muted)]/60 px-4 py-3.5 text-sm font-medium outline-none focus:border-emerald-500",
+                      nameError ? "border-rose-500" : "border-[var(--border-subtle)]"
+                    )}
                   />
-                  <p className="mt-1.5 text-[11px] text-[var(--text-secondary)]">
-                    {isAr
-                      ? "يظهر هذا الاسم لعملائك في كشوفات الحساب والروابط الحية."
-                      : "Shown to your contacts on live statements and receipts."}
-                  </p>
+                  {nameError ? (
+                    <p className="mt-1.5 text-xs font-semibold text-rose-500">
+                      {isAr
+                        ? "يرجى كتابة اسمك أو اسم متجرك للمتابعة"
+                        : "Please enter your name or business name to continue"}
+                    </p>
+                  ) : (
+                    <p className="mt-1.5 text-[11px] text-[var(--text-secondary)]">
+                      {isAr
+                        ? "يظهر هذا الاسم لعملائك في كشوفات الحساب والروابط المشتركة."
+                        : "Shown to your contacts on statements and shared links."}
+                    </p>
+                  )}
                 </div>
 
                 <button
                   type="button"
-                  onClick={() => setStep(2)}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-3.5 text-sm font-bold text-white shadow-lg shadow-emerald-600/25 transition hover:bg-emerald-700 active:scale-[0.98]"
+                  onClick={handleStep1Continue}
+                  className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-3.5 text-sm font-bold text-white shadow-lg shadow-emerald-600/25 transition hover:bg-emerald-700 active:scale-[0.98]"
                 >
-                  <span>{isAr ? "متابعة الإعداد السريع" : "Quick Setup"}</span>
+                  <span>{isAr ? "متابعة الإعداد السريع" : "Continue Setup"}</span>
                   <NextIcon className="h-4 w-4" />
                 </button>
 
                 <button
                   type="button"
                   onClick={() => void loadDemoData()}
-                  className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-[var(--border-subtle)] py-3 text-xs font-semibold text-[var(--text-secondary)] transition hover:bg-[var(--bg-muted)]"
+                  className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-2xl border border-[var(--border-subtle)] py-3 text-xs font-semibold text-[var(--text-secondary)] transition hover:bg-[var(--bg-muted)]"
                 >
                   <Sparkles className="h-3.5 w-3.5 text-amber-500" />
                   <span>
@@ -186,10 +245,15 @@ export function OnboardingFlow() {
 
               <div className="space-y-3.5">
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
-                    🇮🇶 {isAr ? "رصيد المحفظة النقدية (دينار عراقي IQD)" : "Cash Wallet (IQD)"}
+                  <label
+                    htmlFor="onboard-iqd"
+                    className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-[var(--text-secondary)]"
+                  >
+                    <CurrencyBadge code="IQD" />
+                    <span>{isAr ? "رصيد المحفظة النقدية (دينار عراقي)" : "Cash Wallet (IQD)"}</span>
                   </label>
                   <input
+                    id="onboard-iqd"
                     type="number"
                     inputMode="decimal"
                     dir="ltr"
@@ -201,10 +265,15 @@ export function OnboardingFlow() {
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
-                    🇺🇸 {isAr ? "رصيد خزنة الدولار (USD)" : "USD Safe / Vault"}
+                  <label
+                    htmlFor="onboard-usd"
+                    className="mb-1.5 flex items-center gap-2 text-xs font-semibold text-[var(--text-secondary)]"
+                  >
+                    <CurrencyBadge code="USD" />
+                    <span>{isAr ? "رصيد خزنة الدولار" : "USD Vault"}</span>
                   </label>
                   <input
+                    id="onboard-usd"
                     type="number"
                     inputMode="decimal"
                     dir="ltr"
@@ -216,16 +285,25 @@ export function OnboardingFlow() {
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
-                    {isAr ? "سعر الصرف المعتمد (1 دولار = ؟ دينار)" : "Exchange Rate (1 USD = ? IQD)"}
+                  <label
+                    htmlFor="onboard-rate"
+                    className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]"
+                  >
+                    {isAr ? "سعر صرف الدولار مقابل الدينار" : "USD to IQD Exchange Rate"}
                   </label>
                   <input
+                    id="onboard-rate"
                     type="number"
                     dir="ltr"
                     value={usdRate}
                     onChange={(e) => setUsdRate(e.target.value)}
                     className="tabular-nums w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-4 py-3 text-sm font-bold outline-none focus:border-emerald-500"
                   />
+                  <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
+                    <span dir="ltr" className="inline-block [unicode-bidi:isolate]">
+                      1 USD = {(Number(usdRate) || 1500).toLocaleString("en-US")} IQD
+                    </span>
+                  </p>
                 </div>
               </div>
 
@@ -233,14 +311,14 @@ export function OnboardingFlow() {
                 <button
                   type="button"
                   onClick={() => setStep(1)}
-                  className="flex-1 rounded-2xl border border-[var(--border-subtle)] py-3 text-xs font-bold text-[var(--text-secondary)]"
+                  className="min-h-[46px] flex-1 rounded-2xl border border-[var(--border-subtle)] py-3 text-xs font-bold text-[var(--text-secondary)]"
                 >
                   {isAr ? "السابق" : "Back"}
                 </button>
                 <button
                   type="button"
                   onClick={() => setStep(3)}
-                  className="flex-[2] rounded-2xl bg-emerald-600 py-3 text-sm font-bold text-white shadow-md shadow-emerald-600/25 hover:bg-emerald-700"
+                  className="min-h-[46px] flex-[2] rounded-2xl bg-emerald-600 py-3 text-sm font-bold text-white shadow-md shadow-emerald-600/25 hover:bg-emerald-700"
                 >
                   {isAr ? "التالي" : "Next"}
                 </button>
@@ -248,7 +326,7 @@ export function OnboardingFlow() {
             </div>
           )}
 
-          {/* Step 3: Cloud Sync vs Instant Local Start */}
+          {/* Step 3: Cloud Sync (Opens Modal BEFORE completing onboarding!) vs Instant Local Start */}
           {step === 3 && (
             <div className="space-y-4 p-6">
               <div className="text-center">
@@ -256,41 +334,41 @@ export function OnboardingFlow() {
                   <Cloud className="h-6 w-6" />
                 </div>
                 <h2 className="text-lg font-bold">
-                  {isAr ? "احفظ بياناتك بأمان تام" : "Protect & Sync Your Vault"}
+                  {isAr ? "احفظ بياناتك وفعل المزامنة" : "Sync & Protect Your Vault"}
                 </h2>
                 <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
                   {isAr
-                    ? "أنشئ حساباً سحابياً مشفّراً خلال 10 ثوانٍ لتعمل الروابط الحية لعملائك وتتزامن بياناتك تلقائياً بين أجهزتك."
-                    : "Create a free encrypted cloud account in 10 seconds to enable live online client links & automatic cross-device backup."}
+                    ? "أنشئ حساباً سحابياً مشفّراً لتعمل الروابط الحية لعملائك وتتزامن بياناتك تلقائياً بين أجهزتك."
+                    : "Create an encrypted cloud account to enable live client links and automatic cross-device sync."}
                 </p>
               </div>
 
               <button
                 type="button"
                 onClick={async () => {
-                  await finishSetup();
-                  setAuthModalOpen(true);
+                  // حفظ الإعدادات أولاً دون إغلاق شاشة الترحيب قبل اكتمال التسجيل
+                  await saveLocalPreferences(false);
+                  setAuthMode("register");
+                  setAuthOpen(true);
                 }}
-                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-3.5 text-sm font-bold text-white shadow-lg shadow-emerald-600/25 transition hover:bg-emerald-700 active:scale-[0.98]"
+                className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-3.5 text-sm font-bold text-white shadow-lg shadow-emerald-600/25 transition hover:bg-emerald-700 active:scale-[0.98]"
               >
                 <Cloud className="h-4.5 w-4.5" />
-                <span>
-                  {isAr ? "تفعيل السحابة المشفّرة (مجاناً)" : "Enable Free Encrypted Cloud"}
-                </span>
+                <span>{isAr ? "إنشاء حساب وتفعيل المزامنة السحابية" : "Create Encrypted Cloud Account"}</span>
               </button>
 
               <button
                 type="button"
-                onClick={() => void finishSetup()}
-                className="w-full rounded-2xl border border-[var(--border-subtle)] py-3.5 text-xs font-bold text-[var(--text-primary)] transition hover:bg-[var(--bg-muted)]"
+                onClick={() => void saveLocalPreferences(true)}
+                className="min-h-[46px] w-full rounded-2xl border border-[var(--border-subtle)] py-3.5 text-xs font-bold text-[var(--text-primary)] transition hover:bg-[var(--bg-muted)]"
               >
-                {isAr ? "ابدأ فوراً بدون حساب (لاحقاً من الإعدادات)" : "Start Immediately (Set up later)"}
+                {isAr ? "المتابعة محلياً (يمكنك التفعيل لاحقاً)" : "Continue Locally (Set up later)"}
               </button>
 
               <button
                 type="button"
                 onClick={() => setStep(2)}
-                className="w-full py-1 text-center text-xs text-[var(--text-secondary)] hover:underline"
+                className="min-h-[44px] w-full py-1 text-center text-xs font-semibold text-[var(--text-secondary)] hover:underline"
               >
                 {isAr ? "رجوع للخطوة السابقة" : "Back to previous step"}
               </button>
@@ -300,9 +378,12 @@ export function OnboardingFlow() {
       </div>
 
       <CloudAuthModal
-        open={authModalOpen}
-        initialMode="register"
-        onClose={() => setAuthModalOpen(false)}
+        open={authOpen}
+        initialMode={authMode}
+        onClose={() => setAuthOpen(false)}
+        onSuccess={() => {
+          void updateSettings({ onboardingCompleted: true });
+        }}
       />
     </div>
   );

@@ -192,13 +192,19 @@ export async function verifyPin(pin: string, storedHash: string, storedSalt: str
 }
 
 const LOCAL_MASTER_KEY_STORAGE = "kanz_vault_master_jwk_v1";
+const LOCAL_PIN_WRAPPED_KEY_STORAGE = "kanz_vault_pin_wrapped_v1";
 
 /**
- * تحميل أو إنشاء مفتاح الخزنة الرئيسي محلياً (ويُزامن لاحقاً مع Google Drive appDataFolder)
+ * تحميل أو إنشاء مفتاح الخزنة الرئيسي محلياً.
+ * عند تفعيل قفل PIN، يُحذف المفتاح الصريح من localStorage ولا يُفك تغليفه إلا بعد إدخال الـ PIN الصحيح.
  */
-export async function getOrCreateLocalMasterKey(): Promise<CryptoKey> {
+export async function getOrCreateLocalMasterKey(): Promise<CryptoKey | null> {
   if (typeof window === "undefined") {
     return generateAesKey();
+  }
+  // إذا كان المفتاح مغلّفاً بـ PIN فلا نُرجعه قبل فتح القفل
+  if (window.localStorage.getItem(LOCAL_PIN_WRAPPED_KEY_STORAGE)) {
+    return null;
   }
   const existing = window.localStorage.getItem(LOCAL_MASTER_KEY_STORAGE);
   if (existing) {
@@ -218,12 +224,43 @@ export async function getOrCreateLocalMasterKey(): Promise<CryptoKey> {
 export async function saveLocalMasterKey(key: CryptoKey): Promise<void> {
   if (typeof window === "undefined") return;
   const jwk = await exportKeyToJwk(key);
+  window.localStorage.removeItem(LOCAL_PIN_WRAPPED_KEY_STORAGE);
   window.localStorage.setItem(LOCAL_MASTER_KEY_STORAGE, JSON.stringify(jwk));
+}
+
+export async function protectLocalMasterKeyWithPin(key: CryptoKey, pin: string): Promise<void> {
+  if (typeof window === "undefined") return;
+  const wrapped = await wrapMasterKeyWithPassword(key, pin);
+  window.localStorage.setItem(LOCAL_PIN_WRAPPED_KEY_STORAGE, JSON.stringify(wrapped));
+  // إزالة المفتاح الصريح من localStorage فوراً عند تفعيل PIN
+  window.localStorage.removeItem(LOCAL_MASTER_KEY_STORAGE);
+}
+
+export async function unlockLocalMasterKeyWithPin(pin: string): Promise<CryptoKey | null> {
+  if (typeof window === "undefined") return null;
+  const raw = window.localStorage.getItem(LOCAL_PIN_WRAPPED_KEY_STORAGE);
+  if (!raw) return getOrCreateLocalMasterKey();
+  try {
+    const bundle = JSON.parse(raw) as {
+      wrapped_key: string;
+      iv: string;
+      salt: string;
+      iterations: number;
+    };
+    return await unwrapMasterKeyWithPassword(bundle, pin);
+  } catch {
+    return null;
+  }
+}
+
+export function clearStoredLocalMasterKeys(): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.removeItem(LOCAL_MASTER_KEY_STORAGE);
+  window.localStorage.removeItem(LOCAL_PIN_WRAPPED_KEY_STORAGE);
 }
 
 /**
  * اشتقاق مفتاح تغليف (KEK) من كلمة مرور المستخدم عبر PBKDF2-SHA256
- * لتغليف المفتاح الرئيسي (MasterKey) ومزامنته بأمان كامل عبر الأجهزة بدون أي معرفة من السيرفر
  */
 async function deriveWrappingKey(
   password: string,
@@ -276,4 +313,65 @@ export async function unwrapMasterKeyWithPassword(
   const kek = await deriveWrappingKey(password, saltBytes, bundle.iterations || 250_000);
   const jwk = await decryptJson<JsonWebKey>(kek, bundle.wrapped_key, bundle.iv);
   return importKeyFromJwk(jwk);
+}
+
+/**
+ * تشفير وفك تشفير ملف النسخة الاحتياطية المحمولة (.kanz v2) بكلمة مرور يحددها المستخدم
+ * بدون تضمين أي مفتاح خام داخل الملف!
+ */
+export async function encryptBackupWithPassword<T>(
+  snapshot: T,
+  password: string
+): Promise<{
+  app: "KanzVaultBackup";
+  version: 2;
+  exportedAt: string;
+  salt: string;
+  iterations: number;
+  payload: EncryptedPayload;
+}> {
+  if (password.length < 6) {
+    throw new Error("Backup password must be at least 6 characters.");
+  }
+  const iterations = 250_000;
+  const saltBytes = getRandomValues(new Uint8Array(16));
+  const key = await deriveWrappingKey(password, saltBytes, iterations);
+  const payload = await encryptJson(key, snapshot);
+  return {
+    app: "KanzVaultBackup",
+    version: 2,
+    exportedAt: new Date().toISOString(),
+    salt: bytesToBase64(saltBytes),
+    iterations,
+    payload,
+  };
+}
+
+export async function decryptBackupWithPassword<T>(
+  fileData: {
+    app?: string;
+    version?: number;
+    salt?: string;
+    iterations?: number;
+    payload?: { ciphertext: string; iv: string };
+  },
+  password: string
+): Promise<T> {
+  if (!fileData.salt || !fileData.payload?.ciphertext || !fileData.payload?.iv) {
+    throw new Error("Invalid backup file format.");
+  }
+  const saltBytes = base64ToBytes(fileData.salt);
+  const key = await deriveWrappingKey(password, saltBytes, fileData.iterations || 250_000);
+  return decryptJson<T>(key, fileData.payload.ciphertext, fileData.payload.iv);
+}
+
+/**
+ * توليد رمز استرداد طارئ مقروء للمستخدم (مثال: KANZ-4F9A-8C2D-E17B)
+ */
+export function generateRecoveryCode(): string {
+  const bytes = getRandomValues(new Uint8Array(8));
+  const hex = Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, "0").toUpperCase())
+    .join("");
+  return `KANZ-${hex.slice(0, 4)}-${hex.slice(4, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}`;
 }

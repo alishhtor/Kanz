@@ -7,6 +7,7 @@ import {
   Download,
   Eye,
   KeyRound,
+  Lock,
   LogIn,
   LogOut,
   RefreshCw,
@@ -14,12 +15,14 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  X,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { useKanz } from "@/context/KanzProvider";
-import { CloudAuthModal } from "@/components/auth/CloudAuthModal";
+import { ModalDialog } from "@/components/ui/ModalDialog";
+import { ConfirmSheet } from "@/components/ui/ConfirmSheet";
 import { ALL_CURRENCY_CODES, CURRENCIES, type CurrencyCode } from "@/types/kanz";
-import { formatDateTime } from "@/lib/utils";
+import { cn, formatDateTime } from "@/lib/utils";
 
 export default function SettingsPage() {
   const {
@@ -27,11 +30,13 @@ export default function SettingsPage() {
     t,
     cloudUser,
     syncStatus,
+    openAuthModal,
     updateSettings,
     toggleLanguage,
     toggleTheme,
     togglePrivacyMode,
-    setPinLock,
+    enablePinLock,
+    disablePinLock,
     syncCloudNow,
     logoutCloud,
     exportEncryptedBackupFile,
@@ -44,9 +49,25 @@ export default function SettingsPage() {
   const isAr = settings.language === "ar";
   const [ownerName, setOwnerName] = useState(settings.ownerDisplayName);
   const [usdRate, setUsdRate] = useState(String(settings.usdToIqdRate));
+
+  // PIN states
   const [newPin, setNewPin] = useState("");
-  const [authOpen, setAuthOpen] = useState(false);
-  const [authMode, setAuthMode] = useState<"login" | "register">("register");
+  const [pinError, setPinError] = useState<string | null>(null);
+  const [disablePinModalOpen, setDisablePinModalOpen] = useState(false);
+  const [currentPinInput, setCurrentPinInput] = useState("");
+  const [disablePinError, setDisablePinError] = useState<string | null>(null);
+
+  // Password-protected .kanz backup states
+  const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [exportPass, setExportPass] = useState("");
+  const [exportPassConfirm, setExportPassConfirm] = useState("");
+  const [exportErr, setExportErr] = useState<string | null>(null);
+
+  const [pendingImportFile, setPendingImportFile] = useState<File | null>(null);
+  const [importPass, setImportPass] = useState("");
+  const [importErr, setImportErr] = useState<string | null>(null);
+  const [confirmResetVault, setConfirmResetVault] = useState(false);
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleSaveProfile = async (e: React.FormEvent) => {
@@ -59,19 +80,66 @@ export default function SettingsPage() {
     showToast(isAr ? "تم حفظ الإعدادات بنجاح" : "Settings saved");
   };
 
-  const handleSetPin = async (e: React.FormEvent) => {
+  const handleEnablePin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!/^\d{4,6}$/.test(newPin)) {
-      showToast(
-        isAr
-          ? "أدخل رمز PIN مكوّن من 4 إلى 6 أرقام فقط"
-          : "Enter a 4 to 6 digit numeric PIN"
+    setPinError(null);
+    const res = await enablePinLock(newPin);
+    if (!res.ok) {
+      setPinError(res.error || t.settings.wrongPin);
+      return;
+    }
+    setNewPin("");
+    showToast(isAr ? "تم تفعيل قفل التطبيق برمز PIN بنجاح" : "PIN lock enabled");
+  };
+
+  const handleConfirmDisablePin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setDisablePinError(null);
+    const res = await disablePinLock(currentPinInput);
+    if (!res.ok) {
+      setDisablePinError(res.error || t.settings.wrongPin);
+      setCurrentPinInput("");
+      return;
+    }
+    setCurrentPinInput("");
+    setDisablePinModalOpen(false);
+    showToast(isAr ? "تم إلغاء قفل التطبيق" : "PIN lock disabled");
+  };
+
+  const handleExportSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setExportErr(null);
+    if (exportPass.length < 6) {
+      setExportErr(
+        isAr ? "أدخل كلمة مرور من 6 أحرف على الأقل" : "Enter at least 6 characters"
       );
       return;
     }
-    await setPinLock(newPin);
-    setNewPin("");
-    showToast(isAr ? "تم تفعيل قفل التطبيق برمز PIN" : "PIN lock enabled");
+    if (exportPass !== exportPassConfirm) {
+      setExportErr(isAr ? "كلمتا المرور غير متطابقتين" : "Passwords do not match");
+      return;
+    }
+    const res = await exportEncryptedBackupFile(exportPass);
+    if (!res.ok) {
+      setExportErr(res.error || "Export failed");
+      return;
+    }
+    setExportPass("");
+    setExportPassConfirm("");
+    setExportModalOpen(false);
+  };
+
+  const handleImportSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pendingImportFile) return;
+    setImportErr(null);
+    const res = await importEncryptedBackupFile(pendingImportFile, importPass);
+    if (!res.ok) {
+      setImportErr(res.error || "Import failed");
+      return;
+    }
+    setPendingImportFile(null);
+    setImportPass("");
   };
 
   return (
@@ -79,7 +147,7 @@ export default function SettingsPage() {
       <div className="space-y-6">
         <h1 className="text-xl font-bold sm:text-2xl">{t.settings.title}</h1>
 
-        {/* Zero-Knowledge Encryption Notice */}
+        {/* Clear, Honest Encryption Architecture Notice */}
         <div className="flex items-start gap-3 rounded-3xl border border-emerald-500/25 bg-emerald-500/8 p-4">
           <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
           <p className="text-xs leading-relaxed text-emerald-900 dark:text-emerald-200">
@@ -87,20 +155,20 @@ export default function SettingsPage() {
           </p>
         </div>
 
-        {/* Zero-Config Encrypted Cloud Account & Backup */}
+        {/* Cloud Account & Encrypted Backups */}
         <section className="kanz-card rounded-3xl p-5">
           <div className="mb-4 flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
               <Cloud className="h-5 w-5" />
             </div>
             <div>
               <h2 className="text-base font-bold">
-                {isAr ? "الحساب السحابي والمزامنة المشفّرة" : "Encrypted Cloud Account & Backup"}
+                {isAr ? "الحساب السحابي والمزامنة" : "Cloud Account & Sync"}
               </h2>
               <p className="text-xs text-[var(--text-secondary)]">
                 {isAr
-                  ? "يعمل مباشرةً بدون أي إعدادات — يحفظ بياناتك مشفّرة ويفعّل الروابط الحية لعملائك"
-                  : "Works out of the box — auto-syncs encrypted backups & activates live client links"}
+                  ? "مزامنة مشفّرة بين أجهزتك وتفعيل روابط كشوفات الحساب الحية لعملائك"
+                  : "Encrypted sync across your devices and live online client links"}
               </p>
             </div>
           </div>
@@ -117,7 +185,7 @@ export default function SettingsPage() {
                     <p className="text-sm font-bold">{cloudUser.email}</p>
                     {settings.lastCloudSyncAt && (
                       <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
-                        {isAr ? "آخر مزامنة مشفّرة:" : "Last encrypted sync:"}{" "}
+                        {isAr ? "آخر مزامنة:" : "Last sync:"}{" "}
                         {formatDateTime(settings.lastCloudSyncAt, settings.language)}
                       </p>
                     )}
@@ -126,7 +194,7 @@ export default function SettingsPage() {
                 <button
                   type="button"
                   onClick={() => void logoutCloud()}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/25 bg-rose-500/10 px-3.5 py-2 text-xs font-bold text-rose-600 hover:bg-rose-500/20"
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-rose-500/25 bg-rose-500/10 px-4 py-2 text-xs font-bold text-rose-600 hover:bg-rose-500/20"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   <span>{t.settings.signOut}</span>
@@ -137,7 +205,7 @@ export default function SettingsPage() {
                 type="button"
                 onClick={() => void syncCloudNow()}
                 disabled={syncStatus === "syncing"}
-                className="inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 disabled:opacity-50"
               >
                 <RefreshCw className={`h-4 w-4 ${syncStatus === "syncing" ? "animate-spin" : ""}`} />
                 <span>
@@ -146,8 +214,8 @@ export default function SettingsPage() {
                       ? "جارٍ المزامنة..."
                       : "Syncing..."
                     : isAr
-                      ? "مزامنة النسخة الاحتياطية السحابية الآن"
-                      : "Sync Encrypted Cloud Backup Now"}
+                      ? "مزامنة السحابة الآن"
+                      : "Sync Cloud Backup Now"}
                 </span>
               </button>
             </div>
@@ -155,51 +223,50 @@ export default function SettingsPage() {
             <div className="flex flex-wrap gap-2.5">
               <button
                 type="button"
-                onClick={() => {
-                  setAuthMode("register");
-                  setAuthOpen(true);
-                }}
-                className="inline-flex items-center gap-2 rounded-2xl bg-emerald-600 px-5 py-3 text-xs font-bold text-white shadow-md shadow-emerald-600/25 transition hover:bg-emerald-700"
+                onClick={() => openAuthModal("register")}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl bg-emerald-600 px-5 py-3 text-xs font-bold text-white shadow-md shadow-emerald-600/25 transition hover:bg-emerald-700"
               >
                 <Cloud className="h-4 w-4" />
-                <span>{isAr ? "إنشاء حساب سحابي مجاني" : "Create Free Cloud Account"}</span>
+                <span>{isAr ? "إنشاء حساب سحابي" : "Create Cloud Account"}</span>
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setAuthMode("login");
-                  setAuthOpen(true);
-                }}
-                className="inline-flex items-center gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-5 py-3 text-xs font-bold transition hover:bg-[var(--bg-muted)]"
+                onClick={() => openAuthModal("login")}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-5 py-3 text-xs font-bold transition hover:bg-[var(--bg-muted)]"
               >
                 <LogIn className="h-4 w-4" />
-                <span>{isAr ? "لدي حساب — تسجيل الدخول" : "Sign In to Existing Account"}</span>
+                <span>{isAr ? "تسجيل الدخول لحساب حالي" : "Sign In"}</span>
               </button>
             </div>
           )}
 
-          {/* Local Encrypted .kanz File Export & Import (Works with Drive / iCloud / Telegram) */}
+          {/* Password-Protected Portable .kanz Backup */}
           <div className="mt-5 border-t border-[var(--border-subtle)] pt-4">
             <p className="mb-2.5 text-xs font-semibold text-[var(--text-secondary)]">
               {isAr
-                ? "نسخة احتياطية مشفّرة محمولة (.kanz — يمكنك حفظها في Google Drive أو iCloud أو تيليجرام)"
-                : "Portable encrypted backup file (.kanz — save anywhere: Drive, iCloud, or locally)"}
+                ? "نسخة احتياطية مشفّرة بكلمة مرور (.kanz — لا يمكن فتحها إلا بكلمة المرور التي تحددها)"
+                : "Password-protected backup file (.kanz — encrypted with a password you choose)"}
             </p>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={() => void exportEncryptedBackupFile()}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/50 px-3.5 py-2 text-xs font-bold hover:bg-[var(--bg-muted)]"
+                onClick={() => {
+                  setExportPass("");
+                  setExportPassConfirm("");
+                  setExportErr(null);
+                  setExportModalOpen(true);
+                }}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/50 px-4 py-2 text-xs font-bold hover:bg-[var(--bg-muted)]"
               >
-                <Download className="h-3.5 w-3.5" />
+                <Download className="h-4 w-4" />
                 <span>{t.settings.exportEncryptedFile}</span>
               </button>
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/50 px-3.5 py-2 text-xs font-bold hover:bg-[var(--bg-muted)]"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/50 px-4 py-2 text-xs font-bold hover:bg-[var(--bg-muted)]"
               >
-                <Upload className="h-3.5 w-3.5" />
+                <Upload className="h-4 w-4" />
                 <span>{t.settings.importEncryptedFile}</span>
               </button>
               <input
@@ -209,7 +276,11 @@ export default function SettingsPage() {
                 className="hidden"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
-                  if (file) void importEncryptedBackupFile(file);
+                  if (file) {
+                    setPendingImportFile(file);
+                    setImportPass("");
+                    setImportErr(null);
+                  }
                   e.target.value = "";
                 }}
               />
@@ -230,8 +301,11 @@ export default function SettingsPage() {
                 type="text"
                 value={ownerName}
                 onChange={(e) => setOwnerName(e.target.value)}
-                className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500"
+                className="min-h-[44px] w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500"
               />
+              <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
+                {t.settings.ownerNameHint}
+              </p>
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -243,12 +317,11 @@ export default function SettingsPage() {
                   id="base-curr"
                   value={settings.baseCurrency}
                   onChange={(e) => void updateSettings({ baseCurrency: e.target.value as CurrencyCode })}
-                  className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 py-2.5 text-sm outline-none"
+                  className="min-h-[44px] w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 py-2.5 text-sm outline-none"
                 >
                   {ALL_CURRENCY_CODES.map((c) => (
                     <option key={c} value={c}>
-                      {CURRENCIES[c].flag} {c} —{" "}
-                      {isAr ? CURRENCIES[c].nameAr : CURRENCIES[c].nameEn}
+                      {c} — {isAr ? CURRENCIES[c].nameAr : CURRENCIES[c].nameEn}
                     </option>
                   ))}
                 </select>
@@ -265,14 +338,19 @@ export default function SettingsPage() {
                   dir="ltr"
                   value={usdRate}
                   onChange={(e) => setUsdRate(e.target.value)}
-                  className="tabular-nums w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 py-2.5 text-sm font-bold outline-none focus:border-emerald-500"
+                  className="tabular-nums min-h-[44px] w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 py-2.5 text-sm font-bold outline-none focus:border-emerald-500"
                 />
+                <p className="mt-1 text-[11px] text-[var(--text-secondary)]">
+                  <span dir="ltr" className="tabular-nums inline-block [unicode-bidi:isolate]">
+                    1 USD = {(Number(usdRate) || 1500).toLocaleString("en-US")} IQD
+                  </span>
+                </p>
               </div>
             </div>
 
             <button
               type="submit"
-              className="rounded-2xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-700"
+              className="min-h-[44px] rounded-2xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-700"
             >
               {t.common.save}
             </button>
@@ -286,27 +364,27 @@ export default function SettingsPage() {
             <button
               type="button"
               onClick={() => void toggleLanguage()}
-              className="flex items-center justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/50 px-4 py-3 text-sm font-bold hover:bg-[var(--bg-muted)]"
+              className="flex min-h-[52px] items-center justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/50 px-4 py-3 text-sm font-bold hover:bg-[var(--bg-muted)]"
             >
               <span>{t.settings.language}</span>
-              <span className="rounded-xl bg-emerald-600/12 px-2.5 py-1 text-xs text-emerald-700 dark:text-emerald-300">
-                {isAr ? "العربية (RTL)" : "English (LTR)"}
+              <span className="rounded-xl bg-emerald-600/12 px-3 py-1 text-xs text-emerald-700 dark:text-emerald-300">
+                {isAr ? "العربية" : "English"}
               </span>
             </button>
             <button
               type="button"
               onClick={() => void toggleTheme()}
-              className="flex items-center justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/50 px-4 py-3 text-sm font-bold hover:bg-[var(--bg-muted)]"
+              className="flex min-h-[52px] items-center justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/50 px-4 py-3 text-sm font-bold hover:bg-[var(--bg-muted)]"
             >
               <span>{t.settings.theme}</span>
-              <span className="rounded-xl bg-emerald-600/12 px-2.5 py-1 text-xs text-emerald-700 dark:text-emerald-300">
+              <span className="rounded-xl bg-emerald-600/12 px-3 py-1 text-xs text-emerald-700 dark:text-emerald-300">
                 {settings.theme === "dark" ? t.settings.dark : t.settings.light}
               </span>
             </button>
           </div>
         </section>
 
-        {/* Security & PIN Lock */}
+        {/* Security & Hardened 6-Digit PIN Lock */}
         <section className="kanz-card rounded-3xl p-5">
           <div className="mb-4 flex items-center gap-2">
             <KeyRound className="h-5 w-5 text-emerald-600" />
@@ -316,49 +394,76 @@ export default function SettingsPage() {
           <div className="space-y-4">
             <button
               type="button"
+              role="switch"
+              aria-checked={settings.privacyMode}
               onClick={() => void togglePrivacyMode()}
-              className="flex w-full items-center justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/50 px-4 py-3 text-sm font-bold hover:bg-[var(--bg-muted)]"
+              className="flex min-h-[52px] w-full items-center justify-between gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/50 px-4 py-3 text-start text-sm font-bold hover:bg-[var(--bg-muted)]"
             >
               <span className="flex items-center gap-2">
                 <Eye className="h-4 w-4 text-amber-500" />
-                {t.settings.privacyMask}
+                <span>{t.settings.privacyMask}</span>
               </span>
-              <span className="text-xs font-bold text-emerald-600">
-                {settings.privacyMode ? "ON" : "OFF"}
+              <span
+                className={cn(
+                  "rounded-xl px-3 py-1 text-xs font-bold",
+                  settings.privacyMode
+                    ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                    : "bg-[var(--bg-card)] text-[var(--text-secondary)]"
+                )}
+              >
+                {settings.privacyMode ? t.common.enabled : t.common.disabled}
               </span>
             </button>
 
             {settings.pinEnabled ? (
-              <div className="flex items-center justify-between rounded-2xl border border-emerald-500/25 bg-emerald-500/8 p-3.5">
-                <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
-                  {t.settings.pinLock} — OK
-                </span>
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/25 bg-emerald-500/8 p-4">
+                <div className="flex items-center gap-2">
+                  <Lock className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                  <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                    {isAr ? "قفل التطبيق مفعّل" : "App PIN Lock Enabled"}
+                  </span>
+                </div>
                 <button
                   type="button"
-                  onClick={() => void setPinLock(null)}
-                  className="rounded-xl bg-rose-500/15 px-3 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-500/25"
+                  onClick={() => {
+                    setCurrentPinInput("");
+                    setDisablePinError(null);
+                    setDisablePinModalOpen(true);
+                  }}
+                  className="min-h-[44px] rounded-xl bg-rose-500/15 px-4 py-2 text-xs font-bold text-rose-600 hover:bg-rose-500/25"
                 >
                   {t.settings.disablePin}
                 </button>
               </div>
             ) : (
-              <form onSubmit={handleSetPin} className="flex flex-wrap gap-2">
-                <input
-                  type="password"
-                  inputMode="numeric"
-                  maxLength={6}
-                  dir="ltr"
-                  value={newPin}
-                  onChange={(e) => setNewPin(e.target.value.replace(/\D/g, ""))}
-                  placeholder={t.settings.setPin}
-                  className="tabular-nums flex-1 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500"
-                />
-                <button
-                  type="submit"
-                  className="rounded-2xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-700"
-                >
-                  {t.common.save}
-                </button>
+              <form onSubmit={handleEnablePin} className="space-y-2">
+                <label htmlFor="pin-setup-input" className="block text-xs font-semibold text-[var(--text-secondary)]">
+                  {t.settings.setPin}
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    id="pin-setup-input"
+                    type="password"
+                    inputMode="numeric"
+                    autoComplete="off"
+                    maxLength={6}
+                    dir="ltr"
+                    value={newPin}
+                    onChange={(e) => {
+                      setNewPin(e.target.value.replace(/\D/g, ""));
+                      if (pinError) setPinError(null);
+                    }}
+                    placeholder="••••••"
+                    className="tabular-nums min-h-[44px] flex-1 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-500"
+                  />
+                  <button
+                    type="submit"
+                    className="min-h-[44px] rounded-2xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-700"
+                  >
+                    {t.common.save}
+                  </button>
+                </div>
+                {pinError && <p className="text-xs font-semibold text-rose-500">{pinError}</p>}
               </form>
             )}
           </div>
@@ -371,27 +476,27 @@ export default function SettingsPage() {
               <Sparkles className="h-5 w-5 text-amber-500" />
               <div>
                 <h2 className="text-sm font-bold">
-                  {isAr ? "وضع الاستكشاف والبيانات التجريبية" : "Demo Data Explorer"}
+                  {isAr ? "بيانات تجريبية وتصفير الخزنة" : "Demo Data & Vault Reset"}
                 </h2>
                 <p className="text-xs text-[var(--text-secondary)]">
                   {isAr
-                    ? "جرّب جميع شاشات كنز والرسوم البيانية ببيانات واقعية أو صفّر الخزنة"
-                    : "Preview Kanz charts & ledgers with realistic sample data or reset to clean vault"}
+                    ? "جرّب جميع شاشات كنز والرسوم البيانية ببيانات تجريبية أو صفّر الخزنة للبدء من جديد"
+                    : "Explore all screens with sample data or reset to a clean vault"}
                 </p>
               </div>
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <button
                 type="button"
                 onClick={() => void loadDemoData()}
-                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 py-2 text-xs font-bold hover:bg-[var(--bg-muted)]"
+                className="min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-4 py-2 text-xs font-bold hover:bg-[var(--bg-muted)]"
               >
                 {isAr ? "تحميل بيانات تجريبية" : "Load Demo"}
               </button>
               <button
                 type="button"
-                onClick={() => void clearDemoData()}
-                className="inline-flex items-center gap-1 rounded-xl border border-rose-500/25 bg-rose-500/10 px-3.5 py-2 text-xs font-bold text-rose-600 hover:bg-rose-500/20"
+                onClick={() => setConfirmResetVault(true)}
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-rose-500/25 bg-rose-500/10 px-4 py-2 text-xs font-bold text-rose-600 hover:bg-rose-500/20"
               >
                 <Trash2 className="h-3.5 w-3.5" />
                 <span>{isAr ? "تصفير الخزنة" : "Reset Vault"}</span>
@@ -401,10 +506,175 @@ export default function SettingsPage() {
         </section>
       </div>
 
-      <CloudAuthModal
-        open={authOpen}
-        initialMode={authMode}
-        onClose={() => setAuthOpen(false)}
+      {/* Verify Current PIN Modal before Disabling */}
+      <ModalDialog
+        open={disablePinModalOpen}
+        onClose={() => setDisablePinModalOpen(false)}
+        titleLabel={t.settings.disablePin}
+        maxWidthClass="max-w-sm"
+      >
+        <form onSubmit={handleConfirmDisablePin} className="space-y-4 p-5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-base font-bold">{t.settings.disablePin}</h3>
+            <button
+              type="button"
+              onClick={() => setDisablePinModalOpen(false)}
+              aria-label={t.common.close}
+              className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--bg-muted)]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <p className="text-xs text-[var(--text-secondary)]">
+            {isAr
+              ? "أدخل رمز الـ PIN الحالي لتأكيد إلغاء قفل التطبيق."
+              : "Enter your current PIN to confirm disabling app lock."}
+          </p>
+          <input
+            type="password"
+            inputMode="numeric"
+            autoComplete="off"
+            dir="ltr"
+            maxLength={6}
+            required
+            aria-label={isAr ? "رمز الـ PIN الحالي" : "Current PIN"}
+            value={currentPinInput}
+            onChange={(e) => setCurrentPinInput(e.target.value.replace(/\D/g, ""))}
+            placeholder="••••••"
+            className="tabular-nums min-h-[48px] w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-4 text-center text-lg font-bold tracking-widest outline-none focus:border-emerald-500"
+          />
+          {disablePinError && (
+            <p className="text-xs font-bold text-rose-500">{disablePinError}</p>
+          )}
+          <button
+            type="submit"
+            className="min-h-[46px] w-full rounded-2xl bg-rose-600 py-3 text-xs font-bold text-white hover:bg-rose-700"
+          >
+            {t.settings.disablePin}
+          </button>
+        </form>
+      </ModalDialog>
+
+      {/* Password-Protected .kanz Export Modal */}
+      <ModalDialog
+        open={exportModalOpen}
+        onClose={() => setExportModalOpen(false)}
+        titleLabel={t.settings.exportEncryptedFile}
+        maxWidthClass="max-w-sm"
+      >
+        <form onSubmit={handleExportSubmit} className="space-y-4 p-5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-base font-bold">{t.settings.exportEncryptedFile}</h3>
+            <button
+              type="button"
+              onClick={() => setExportModalOpen(false)}
+              aria-label={t.common.close}
+              className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--bg-muted)]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+            {isAr
+              ? "اختر كلمة مرور لتشفير ملف النسخة الاحتياطية. ستحتاج نفس كلمة المرور لاحقاً عند استيراد الملف."
+              : "Choose a password to encrypt this backup file. You will need the same password to restore it."}
+          </p>
+          <div className="space-y-2.5">
+            <input
+              type="password"
+              autoComplete="new-password"
+              dir="ltr"
+              required
+              minLength={6}
+              aria-label={isAr ? "كلمة مرور النسخة الاحتياطية" : "Backup password"}
+              value={exportPass}
+              onChange={(e) => setExportPass(e.target.value)}
+              placeholder={isAr ? "كلمة مرور النسخة (6 أحرف+)" : "Backup password (6+ chars)"}
+              className="min-h-[44px] w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 text-sm outline-none focus:border-emerald-500"
+            />
+            <input
+              type="password"
+              autoComplete="new-password"
+              dir="ltr"
+              required
+              minLength={6}
+              aria-label={isAr ? "تأكيد كلمة المرور" : "Confirm password"}
+              value={exportPassConfirm}
+              onChange={(e) => setExportPassConfirm(e.target.value)}
+              placeholder={isAr ? "تأكيد كلمة المرور" : "Confirm password"}
+              className="min-h-[44px] w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 text-sm outline-none focus:border-emerald-500"
+            />
+          </div>
+          {exportErr && <p className="text-xs font-bold text-rose-500">{exportErr}</p>}
+          <button
+            type="submit"
+            className="min-h-[46px] w-full rounded-2xl bg-emerald-600 py-3 text-xs font-bold text-white hover:bg-emerald-700"
+          >
+            {isAr ? "تشفير وتنزيل الملف" : "Encrypt & Download"}
+          </button>
+        </form>
+      </ModalDialog>
+
+      {/* Password-Protected .kanz Import Modal */}
+      <ModalDialog
+        open={Boolean(pendingImportFile)}
+        onClose={() => setPendingImportFile(null)}
+        titleLabel={t.settings.importEncryptedFile}
+        maxWidthClass="max-w-sm"
+      >
+        <form onSubmit={handleImportSubmit} className="space-y-4 p-5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-base font-bold">{t.settings.importEncryptedFile}</h3>
+            <button
+              type="button"
+              onClick={() => setPendingImportFile(null)}
+              aria-label={t.common.close}
+              className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--bg-muted)]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <p className="text-xs text-[var(--text-secondary)]">
+            {isAr
+              ? `أدخل كلمة المرور لفك تشفير الملف: ${pendingImportFile?.name || ""}`
+              : `Enter password to decrypt: ${pendingImportFile?.name || ""}`}
+          </p>
+          <input
+            type="password"
+            autoComplete="off"
+            dir="ltr"
+            required
+            aria-label={isAr ? "كلمة مرور فك التشفير" : "Decryption password"}
+            value={importPass}
+            onChange={(e) => setImportPass(e.target.value)}
+            placeholder="••••••••"
+            className="min-h-[44px] w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 text-sm outline-none focus:border-emerald-500"
+          />
+          {importErr && <p className="text-xs font-bold text-rose-500">{importErr}</p>}
+          <button
+            type="submit"
+            className="min-h-[46px] w-full rounded-2xl bg-emerald-600 py-3 text-xs font-bold text-white hover:bg-emerald-700"
+          >
+            {isAr ? "فك التشفير واستيراد البيانات" : "Decrypt & Import"}
+          </button>
+        </form>
+      </ModalDialog>
+
+      <ConfirmSheet
+        open={confirmResetVault}
+        title={isAr ? "تصفير جميع البيانات المحلية؟" : "Reset all local data?"}
+        description={
+          isAr
+            ? "سيتم مسح جميع الحركات والديون المحلية والبدء بخزنة فارغة نظيفة."
+            : "This clears all local transactions and debts to start fresh."
+        }
+        confirmLabel={isAr ? "نعم، تصفير الخزنة" : "Reset Vault"}
+        cancelLabel={t.common.cancel}
+        onCancel={() => setConfirmResetVault(false)}
+        onConfirm={async () => {
+          setConfirmResetVault(false);
+          await clearDemoData();
+        }}
       />
     </AppShell>
   );

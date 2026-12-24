@@ -3,14 +3,17 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import {
-  decryptJson,
-  encryptJson,
+  clearStoredLocalMasterKeys,
+  decryptBackupWithPassword,
+  encryptBackupWithPassword,
   exportKeyToBase64Url,
   generateAesKey,
   generateSecureToken,
   getOrCreateLocalMasterKey,
   hashPin,
+  protectLocalMasterKeyWithPin,
   saveLocalMasterKey,
+  unlockLocalMasterKeyWithPin,
   unwrapMasterKeyWithPassword,
   verifyPin,
   wrapMasterKeyWithPassword,
@@ -27,11 +30,6 @@ import {
 import { buildSharedLedgerPayload } from "@/lib/finance/ledger-engine";
 import { getTranslations, type TranslationDict } from "@/lib/i18n/translations";
 import {
-  backupEncryptedVaultToDrive,
-  restoreEncryptedVaultFromDrive,
-  syncMasterKeyWithGoogleDrive,
-} from "@/lib/sync/google-drive";
-import {
   fetchWrappedMasterKey,
   getCurrentCloudSession,
   getSupabaseClient,
@@ -42,7 +40,6 @@ import {
   revokeSharedLedgerToken,
   saveWrappedMasterKey,
   signInWithEmailPassword,
-  signInWithGoogle,
   signOutFromSupabase,
   signUpWithEmailPassword,
 } from "@/lib/sync/supabase-sync";
@@ -81,12 +78,17 @@ interface KanzContextValue {
   t: TranslationDict;
   isLocked: boolean;
   unlockWithPin: (pin: string) => Promise<boolean>;
+  resetForgotPinVault: () => Promise<void>;
   cloudConfigured: boolean;
   cloudUser: User | null;
-  googleDriveToken: string | null;
   syncStatus: "idle" | "syncing" | "synced" | "error";
   toast: ToastState | null;
   showToast: (msg: string, undo?: { label: string; onUndo: () => void }) => void;
+  // Global Auth Modal Trigger
+  authModalOpen: boolean;
+  authModalMode: "login" | "register";
+  openAuthModal: (mode?: "login" | "register") => void;
+  closeAuthModal: () => void;
   // PWA
   canInstallPwa: boolean;
   isIosSafari: boolean;
@@ -97,7 +99,8 @@ interface KanzContextValue {
   toggleLanguage: () => Promise<void>;
   toggleTheme: () => Promise<void>;
   togglePrivacyMode: () => Promise<void>;
-  setPinLock: (pin: string | null) => Promise<void>;
+  enablePinLock: (newPin: string) => Promise<{ ok: boolean; error?: string }>;
+  disablePinLock: (currentPin: string) => Promise<{ ok: boolean; error?: string }>;
   loadDemoData: () => Promise<void>;
   clearDemoData: () => Promise<void>;
   // Entities
@@ -121,16 +124,13 @@ interface KanzContextValue {
   enableOrRefreshContactShare: (contactId: string, options?: { rotate?: boolean; includeNotes?: boolean }) => Promise<string | null>;
   pauseContactShare: (contactId: string) => Promise<void>;
   getContactShareUrl: (contact: Contact) => string | null;
-  // Zero-Config Cloud Auth & Backup
+  // Cloud Auth & Password-Protected Backups
   registerWithEmail: (email: string, password: string, displayName?: string) => Promise<{ ok: boolean; needsConfirmation?: boolean; error?: string }>;
   loginWithEmail: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
   syncCloudNow: () => Promise<void>;
-  loginWithGoogle: () => Promise<void>;
   logoutCloud: () => Promise<void>;
-  backupToGoogleDriveNow: () => Promise<void>;
-  restoreFromGoogleDriveNow: () => Promise<void>;
-  exportEncryptedBackupFile: () => Promise<void>;
-  importEncryptedBackupFile: (file: File) => Promise<boolean>;
+  exportEncryptedBackupFile: (password: string) => Promise<{ ok: boolean; error?: string }>;
+  importEncryptedBackupFile: (file: File, password: string) => Promise<{ ok: boolean; error?: string }>;
 }
 
 const KanzContext = createContext<KanzContextValue | null>(null);
@@ -146,9 +146,11 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
   const [isLocked, setIsLocked] = useState(false);
 
   const [cloudUser, setCloudUser] = useState<User | null>(null);
-  const [googleDriveToken, setGoogleDriveToken] = useState<string | null>(null);
   const [syncStatus, setSyncStatus] = useState<"idle" | "syncing" | "synced" | "error">("idle");
   const [toast, setToast] = useState<ToastState | null>(null);
+
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<"login" | "register">("register");
 
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isIosSafari, setIsIosSafari] = useState(false);
@@ -159,6 +161,13 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
 
   const cloudConfigured = isSupabaseConfigured();
   const t = useMemo(() => getTranslations(settings.language), [settings.language]);
+
+  const openAuthModal = useCallback((mode: "login" | "register" = "register") => {
+    setAuthModalMode(mode);
+    setAuthModalOpen(true);
+  }, []);
+
+  const closeAuthModal = useCallback(() => setAuthModalOpen(false), []);
 
   const showToast = useCallback(
     (message: string, undo?: { label: string; onUndo: () => void }) => {
@@ -186,17 +195,19 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
     if (s) setSettings(s);
   }, []);
 
+  // تطبيق اللغة والاتجاه وعنوان المتصفح (<title>) والثيم تلقائياً
   useEffect(() => {
     if (typeof document === "undefined") return;
     const html = document.documentElement;
     html.lang = settings.language;
     html.dir = settings.language === "ar" ? "rtl" : "ltr";
+    document.title = t.appTitle;
     if (settings.theme === "dark") {
       html.classList.add("dark");
     } else {
       html.classList.remove("dark");
     }
-  }, [settings.language, settings.theme]);
+  }, [settings.language, settings.theme, t.appTitle]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -224,11 +235,14 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
     let active = true;
     async function init() {
       await ensureSeedData();
-      masterKeyRef.current = await getOrCreateLocalMasterKey();
-
       const loadedSettings = (await db.settings.get("main")) || createDefaultSettings();
+
       if (loadedSettings.pinEnabled && loadedSettings.pinHash) {
         setIsLocked(true);
+        // المفتاح الرئيسي يبقى مغلّفاً حتى إدخال رمز PIN الصحيح
+        masterKeyRef.current = null;
+      } else {
+        masterKeyRef.current = await getOrCreateLocalMasterKey();
       }
 
       if (active) {
@@ -237,41 +251,14 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (isSupabaseConfigured()) {
-        const { user, googleProviderToken } = await getCurrentCloudSession();
+        const { user } = await getCurrentCloudSession();
         if (!active) return;
         setCloudUser(user);
-        setGoogleDriveToken(googleProviderToken);
-
-        if (user && googleProviderToken && masterKeyRef.current) {
-          try {
-            const { key, source } = await syncMasterKeyWithGoogleDrive(
-              googleProviderToken,
-              masterKeyRef.current
-            );
-            masterKeyRef.current = key;
-            await saveLocalMasterKey(key);
-            if (source === "drive") {
-              const localTxCount = await db.transactions.count();
-              if (localTxCount === 0) {
-                const cloudSnap = await pullEncryptedVaultFromCloud(user.id, key);
-                if (cloudSnap) {
-                  await importFullVaultSnapshot(cloudSnap);
-                  if (active) await refreshAll();
-                }
-              }
-            }
-          } catch (err) {
-            console.warn("Drive key sync skipped:", err);
-          }
-        }
 
         const client = getSupabaseClient();
         if (client) {
           client.auth.onAuthStateChange((_event, session) => {
             setCloudUser(session?.user || null);
-            if (session?.provider_token) {
-              setGoogleDriveToken(session.provider_token);
-            }
           });
         }
       }
@@ -286,33 +273,39 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
   const scheduleCloudBackup = useCallback(() => {
     if (backupTimerRef.current) clearTimeout(backupTimerRef.current);
     backupTimerRef.current = setTimeout(async () => {
-      if (!masterKeyRef.current) return;
-      if (!cloudUser && !googleDriveToken) return;
+      if (!masterKeyRef.current || !cloudUser) return;
       setSyncStatus("syncing");
       try {
         const snapshot = await exportFullVaultSnapshot();
         const now = new Date().toISOString();
-        if (cloudUser) {
-          await pushEncryptedVaultToCloud(cloudUser.id, masterKeyRef.current, snapshot);
-          await db.settings.update("main", { lastCloudSyncAt: now });
-          setSettings((prev) => ({ ...prev, lastCloudSyncAt: now }));
-        }
-        if (googleDriveToken && snapshot.settings.autoDriveBackup) {
-          const res = await backupEncryptedVaultToDrive(
-            googleDriveToken,
-            masterKeyRef.current,
-            snapshot
-          );
-          await db.settings.update("main", { lastDriveBackupAt: res.modifiedTime });
-          setSettings((prev) => ({ ...prev, lastDriveBackupAt: res.modifiedTime }));
-        }
+        await pushEncryptedVaultToCloud(cloudUser.id, masterKeyRef.current, snapshot);
+        await db.settings.update("main", { lastCloudSyncAt: now });
+        setSettings((prev) => ({ ...prev, lastCloudSyncAt: now }));
         setSyncStatus("synced");
       } catch (err) {
         console.warn("Background sync error:", err);
         setSyncStatus("error");
       }
     }, 1800);
-  }, [cloudUser, googleDriveToken]);
+  }, [cloudUser]);
+
+  const syncAllActiveSharedLedgersToCloud = useCallback(async (userId: string) => {
+    const [allContacts, allTxs, currentSettings] = await Promise.all([
+      db.contacts.toArray(),
+      db.transactions.toArray(),
+      db.settings.get("main"),
+    ]);
+    for (const contact of allContacts) {
+      if (contact.shareEnabled && contact.shareToken && contact.shareKeyBase64Url) {
+        const payload = buildSharedLedgerPayload(
+          contact,
+          allTxs,
+          currentSettings?.ownerDisplayName || "كنز"
+        );
+        await publishSharedLedger({ contact, payload, userId });
+      }
+    }
+  }, []);
 
   const syncContactSharedLedgerIfActive = useCallback(
     async (contactId: string) => {
@@ -369,17 +362,64 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
     await updateSettings({ privacyMode: !settings.privacyMode });
   }, [settings.privacyMode, updateSettings]);
 
-  const setPinLock = useCallback(
-    async (pin: string | null) => {
-      if (!pin) {
-        await updateSettings({ pinEnabled: false, pinHash: undefined, pinSalt: undefined });
-        setIsLocked(false);
-        return;
+  // تفعيل قفل PIN مع تغليف المفتاح الرئيسي وحذف المفتاح الصريح من localStorage
+  const enablePinLock = useCallback(
+    async (newPin: string): Promise<{ ok: boolean; error?: string }> => {
+      if (!/^\d{6}$/.test(newPin)) {
+        return {
+          ok: false,
+          error:
+            settings.language === "ar"
+              ? "أدخل رمز PIN مكوّن من 6 أرقام"
+              : "Enter a 6-digit numeric PIN",
+        };
       }
-      const { hash, salt } = await hashPin(pin);
-      await updateSettings({ pinEnabled: true, pinHash: hash, pinSalt: salt });
+      if (!masterKeyRef.current) {
+        masterKeyRef.current = (await getOrCreateLocalMasterKey()) || (await generateAesKey());
+      }
+      await protectLocalMasterKeyWithPin(masterKeyRef.current, newPin);
+      const { hash, salt } = await hashPin(newPin);
+      await updateSettings({
+        pinEnabled: true,
+        pinLength: newPin.length,
+        pinHash: hash,
+        pinSalt: salt,
+      });
+      return { ok: true };
     },
-    [updateSettings]
+    [settings.language, updateSettings]
+  );
+
+  // إلغاء قفل PIN يشترط التحقق من الرمز الحالي أولاً!
+  const disablePinLock = useCallback(
+    async (currentPin: string): Promise<{ ok: boolean; error?: string }> => {
+      if (!settings.pinHash || !settings.pinSalt) {
+        await updateSettings({ pinEnabled: false, pinLength: undefined, pinHash: undefined, pinSalt: undefined });
+        return { ok: true };
+      }
+      const valid = await verifyPin(currentPin, settings.pinHash, settings.pinSalt);
+      if (!valid) {
+        return {
+          ok: false,
+          error:
+            settings.language === "ar"
+              ? "رمز الـ PIN الحالي غير صحيح"
+              : "Current PIN is incorrect",
+        };
+      }
+      if (masterKeyRef.current) {
+        await saveLocalMasterKey(masterKeyRef.current);
+      }
+      await updateSettings({
+        pinEnabled: false,
+        pinLength: undefined,
+        pinHash: undefined,
+        pinSalt: undefined,
+      });
+      setIsLocked(false);
+      return { ok: true };
+    },
+    [settings.language, settings.pinHash, settings.pinSalt, updateSettings]
   );
 
   const unlockWithPin = useCallback(
@@ -389,19 +429,37 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
         return true;
       }
       const ok = await verifyPin(pin, settings.pinHash, settings.pinSalt);
-      if (ok) setIsLocked(false);
-      return ok;
+      if (!ok) return false;
+      const unwrapped = await unlockLocalMasterKeyWithPin(pin);
+      masterKeyRef.current = unwrapped || (await generateAesKey());
+      setIsLocked(false);
+      return true;
     },
     [settings.pinHash, settings.pinSalt]
   );
+
+  const resetForgotPinVault = useCallback(async () => {
+    clearStoredLocalMasterKeys();
+    masterKeyRef.current = await getOrCreateLocalMasterKey();
+    await resetToCleanVault();
+    await updateSettings({
+      pinEnabled: false,
+      pinLength: undefined,
+      pinHash: undefined,
+      pinSalt: undefined,
+      onboardingCompleted: false,
+    });
+    setIsLocked(false);
+    await refreshAll();
+  }, [refreshAll, updateSettings]);
 
   const loadDemoData = useCallback(async () => {
     await seedDemoVaultData();
     await refreshAll();
     showToast(
       settings.language === "ar"
-        ? "تم تحميل بيانات تجريبية واقعية للاستكشاف"
-        : "Realistic demo data loaded"
+        ? "تم تحميل بيانات تجريبية للاستكشاف"
+        : "Sample demo data loaded"
     );
   }, [refreshAll, settings.language, showToast]);
 
@@ -410,7 +468,7 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
     await refreshAll();
     showToast(
       settings.language === "ar"
-        ? "تم تنظيف الخزنة — أنت جاهز لبياناتك الحقيقية"
+        ? "تم تصفير الخزنة — أنت جاهز لبياناتك الحقيقية"
         : "Vault cleared — ready for your real data"
     );
   }, [refreshAll, settings.language, showToast]);
@@ -506,7 +564,6 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
     [refreshAll, scheduleCloudBackup, syncContactSharedLedgerIfActive]
   );
 
-  // حذف سلس مع إمكانية التراجع الفوري (Undo Snackbar) بدون نوافذ متصفح مزعجة
   const deleteTransaction = useCallback(
     async (id: string) => {
       const existing = await db.transactions.get(id);
@@ -641,14 +698,14 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
     [refreshAll, scheduleCloudBackup]
   );
 
-  // ============================================================================
-  // تسجيل الدخول السحابي الفوري والمشفر (Zero-Config Email + Password E2EE)
-  // ============================================================================
-
   const registerWithEmail = useCallback(
     async (email: string, password: string, displayName?: string) => {
       const res = await signUpWithEmailPassword(email, password, displayName);
       if (res.error) return { ok: false, error: res.error };
+
+      if (!masterKeyRef.current) {
+        masterKeyRef.current = (await getOrCreateLocalMasterKey()) || (await generateAesKey());
+      }
 
       if (res.user && !res.needsEmailConfirmation && masterKeyRef.current) {
         setCloudUser(res.user);
@@ -657,10 +714,16 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
           const wrapped = await wrapMasterKeyWithPassword(masterKeyRef.current, password);
           await saveWrappedMasterKey(res.user.id, wrapped);
           if (displayName) {
-            await db.settings.update("main", { ownerDisplayName: displayName, onboardingCompleted: true });
+            await db.settings.update("main", {
+              ownerDisplayName: displayName,
+              onboardingCompleted: true,
+            });
+          } else {
+            await db.settings.update("main", { onboardingCompleted: true });
           }
           const snapshot = await exportFullVaultSnapshot();
           await pushEncryptedVaultToCloud(res.user.id, masterKeyRef.current, snapshot);
+          await syncAllActiveSharedLedgersToCloud(res.user.id);
           await db.settings.update("main", { lastCloudSyncAt: new Date().toISOString() });
           await refreshAll();
           setSyncStatus("synced");
@@ -671,7 +734,7 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
       }
       return { ok: true, needsConfirmation: res.needsEmailConfirmation };
     },
-    [refreshAll]
+    [refreshAll, syncAllActiveSharedLedgersToCloud]
   );
 
   const loginWithEmail = useCallback(
@@ -687,7 +750,9 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
         if (bundle) {
           const unwrappedKey = await unwrapMasterKeyWithPassword(bundle, password);
           masterKeyRef.current = unwrappedKey;
-          await saveLocalMasterKey(unwrappedKey);
+          if (!settings.pinEnabled) {
+            await saveLocalMasterKey(unwrappedKey);
+          }
           const cloudSnap = await pullEncryptedVaultFromCloud(res.user.id, unwrappedKey);
           if (cloudSnap) {
             await importFullVaultSnapshot({
@@ -696,13 +761,16 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
             });
             await refreshAll();
           }
-        } else if (masterKeyRef.current) {
-          // أول دخول لهذا الحساب بعد تأكيد البريد -> نغلف المفتاح ونرفع الخزنة
+        } else {
+          if (!masterKeyRef.current) {
+            masterKeyRef.current = (await getOrCreateLocalMasterKey()) || (await generateAesKey());
+          }
           const wrapped = await wrapMasterKeyWithPassword(masterKeyRef.current, password);
           await saveWrappedMasterKey(res.user.id, wrapped);
           const snapshot = await exportFullVaultSnapshot();
           await pushEncryptedVaultToCloud(res.user.id, masterKeyRef.current, snapshot);
         }
+        await syncAllActiveSharedLedgersToCloud(res.user.id);
         await db.settings.update("main", {
           lastCloudSyncAt: new Date().toISOString(),
           onboardingCompleted: true,
@@ -717,12 +785,12 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
           ok: false,
           error:
             settings.language === "ar"
-              ? "تم تسجيل الدخول لكن تعذر فك تشفير الخزنة بكلمة المرور هذه"
-              : "Signed in, but could not decrypt vault with this password",
+              ? "تم تسجيل الدخول لكن تعذر فتح النسخة المشفّرة بكلمة المرور هذه"
+              : "Signed in, but could not unlock encrypted vault with this password",
         };
       }
     },
-    [refreshAll, settings.language]
+    [refreshAll, settings.language, settings.pinEnabled, syncAllActiveSharedLedgersToCloud]
   );
 
   const syncCloudNow = useCallback(async () => {
@@ -731,127 +799,69 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
     try {
       const snapshot = await exportFullVaultSnapshot();
       await pushEncryptedVaultToCloud(cloudUser.id, masterKeyRef.current, snapshot);
+      await syncAllActiveSharedLedgersToCloud(cloudUser.id);
       const now = new Date().toISOString();
       await updateSettings({ lastCloudSyncAt: now });
       setSyncStatus("synced");
       showToast(
-        settings.language === "ar"
-          ? "تمت مزامنة خزنتك المشفّرة سحابياً بنجاح"
-          : "Encrypted vault synced to cloud"
+        settings.language === "ar" ? "تمت مزامنة بياناتك بنجاح" : "Encrypted vault synced"
       );
     } catch {
       setSyncStatus("error");
       showToast(settings.language === "ar" ? "تعذرت المزامنة حالياً" : "Sync failed");
     }
-  }, [cloudUser, settings.language, showToast, updateSettings]);
-
-  const loginWithGoogle = useCallback(async () => {
-    const res = await signInWithGoogle();
-    if (res.error) {
-      showToast(res.error);
-    }
-  }, [showToast]);
+  }, [cloudUser, settings.language, showToast, syncAllActiveSharedLedgersToCloud, updateSettings]);
 
   const logoutCloud = useCallback(async () => {
     await signOutFromSupabase();
     setCloudUser(null);
-    setGoogleDriveToken(null);
-    showToast(settings.language === "ar" ? "تم تسجيل الخروج بنجاح" : "Signed out");
+    showToast(settings.language === "ar" ? "تم تسجيل الخروج" : "Signed out");
   }, [settings.language, showToast]);
 
-  const backupToGoogleDriveNow = useCallback(async () => {
-    if (!googleDriveToken || !masterKeyRef.current) {
-      showToast(
-        settings.language === "ar"
-          ? "سجّل الدخول بجوجل أولاً للنسخ على Drive أو استخدم التصدير المشفر .kanz"
-          : "Sign in with Google first or export an encrypted .kanz file"
-      );
-      return;
-    }
-    setSyncStatus("syncing");
-    try {
-      const snapshot = await exportFullVaultSnapshot();
-      const res = await backupEncryptedVaultToDrive(
-        googleDriveToken,
-        masterKeyRef.current,
-        snapshot
-      );
-      await updateSettings({ lastDriveBackupAt: res.modifiedTime });
-      setSyncStatus("synced");
-      showToast(
-        settings.language === "ar"
-          ? "تم حفظ نسخة احتياطية مشفّرة على Google Drive بنجاح"
-          : "Encrypted backup saved to Google Drive"
-      );
-    } catch {
-      setSyncStatus("error");
-    }
-  }, [googleDriveToken, settings.language, showToast, updateSettings]);
-
-  const restoreFromGoogleDriveNow = useCallback(async () => {
-    if (!googleDriveToken || !masterKeyRef.current) return;
-    setSyncStatus("syncing");
-    try {
-      const { key } = await syncMasterKeyWithGoogleDrive(googleDriveToken, masterKeyRef.current);
-      masterKeyRef.current = key;
-      await saveLocalMasterKey(key);
-      const restored = await restoreEncryptedVaultFromDrive(googleDriveToken, key);
-      if (!restored) {
-        setSyncStatus("idle");
-        return;
+  // تصدير نسخة احتياطية مشفّرة بكلمة مرور بدون تضمين أي مفتاح خام في الملف!
+  const exportEncryptedBackupFile = useCallback(
+    async (password: string): Promise<{ ok: boolean; error?: string }> => {
+      if (password.length < 6) {
+        return {
+          ok: false,
+          error:
+            settings.language === "ar"
+              ? "أدخل كلمة مرور من 6 أحرف على الأقل لحماية ملف النسخة"
+              : "Enter a password of at least 6 characters",
+        };
       }
-      await importFullVaultSnapshot(restored.snapshot);
-      await refreshAll();
-      setSyncStatus("synced");
-    } catch {
-      setSyncStatus("error");
-    }
-  }, [googleDriveToken, refreshAll]);
+      const snapshot = await exportFullVaultSnapshot();
+      const bundle = await encryptBackupWithPassword(snapshot, password);
+      const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `kanz-backup-${new Date().toISOString().slice(0, 10)}.kanz`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast(
+        settings.language === "ar"
+          ? "تم تنزيل النسخة الاحتياطية المحمية بكلمة مرور (.kanz)"
+          : "Password-protected backup downloaded (.kanz)"
+      );
+      return { ok: true };
+    },
+    [settings.language, showToast]
+  );
 
-  const exportEncryptedBackupFile = useCallback(async () => {
-    if (!masterKeyRef.current) return;
-    const snapshot = await exportFullVaultSnapshot();
-    const encrypted = await encryptJson(masterKeyRef.current, snapshot);
-    const keyB64 = await exportKeyToBase64Url(masterKeyRef.current);
-    const bundle = {
-      app: "KanzVaultBackup",
-      version: 1,
-      exportedAt: new Date().toISOString(),
-      payload: encrypted,
-      keyHint: keyB64,
-    };
-    const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `kanz-backup-${new Date().toISOString().slice(0, 10)}.kanz`;
-    a.click();
-    URL.revokeObjectURL(url);
-    showToast(
-      settings.language === "ar" ? "تم تنزيل النسخة المشفّرة (.kanz)" : "Encrypted backup downloaded"
-    );
-  }, [settings.language, showToast]);
-
+  // استيراد وفك تشفير نسخة .kanz بكلمة مرور المستخدم فقط
   const importEncryptedBackupFile = useCallback(
-    async (file: File): Promise<boolean> => {
+    async (file: File, password: string): Promise<{ ok: boolean; error?: string }> => {
       try {
         const text = await file.text();
         const parsed = JSON.parse(text) as {
+          app?: string;
+          version?: number;
+          salt?: string;
+          iterations?: number;
           payload?: { ciphertext: string; iv: string };
-          keyHint?: string;
         };
-        if (!parsed.payload?.ciphertext || !parsed.payload?.iv) return false;
-        let key = masterKeyRef.current;
-        if (parsed.keyHint) {
-          const { importKeyFromBase64Url } = await import("@/lib/crypto/vault-crypto");
-          key = await importKeyFromBase64Url(parsed.keyHint);
-        }
-        if (!key) return false;
-        const snapshot = await decryptJson<VaultSnapshot>(
-          key,
-          parsed.payload.ciphertext,
-          parsed.payload.iv
-        );
+        const snapshot = await decryptBackupWithPassword<VaultSnapshot>(parsed, password);
         await importFullVaultSnapshot(snapshot);
         await refreshAll();
         showToast(
@@ -859,14 +869,15 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
             ? "تم استيراد النسخة الاحتياطية بنجاح"
             : "Backup imported successfully"
         );
-        return true;
+        return { ok: true };
       } catch {
-        showToast(
-          settings.language === "ar"
-            ? "تعذر فك تشفير الملف — تأكد أنه ملف كنز صحيح"
-            : "Could not decrypt backup file"
-        );
-        return false;
+        return {
+          ok: false,
+          error:
+            settings.language === "ar"
+              ? "كلمة المرور غير صحيحة أو الملف غير صالح"
+              : "Incorrect password or invalid backup file",
+        };
       }
     },
     [refreshAll, settings.language, showToast]
@@ -892,12 +903,16 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
     t,
     isLocked,
     unlockWithPin,
+    resetForgotPinVault,
     cloudConfigured,
     cloudUser,
-    googleDriveToken,
     syncStatus,
     toast,
     showToast,
+    authModalOpen,
+    authModalMode,
+    openAuthModal,
+    closeAuthModal,
     canInstallPwa: Boolean(deferredPrompt),
     isIosSafari,
     triggerPwaInstall,
@@ -906,7 +921,8 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
     toggleLanguage,
     toggleTheme,
     togglePrivacyMode,
-    setPinLock,
+    enablePinLock,
+    disablePinLock,
     loadDemoData,
     clearDemoData,
     saveWallet,
@@ -923,10 +939,7 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
     registerWithEmail,
     loginWithEmail,
     syncCloudNow,
-    loginWithGoogle,
     logoutCloud,
-    backupToGoogleDriveNow,
-    restoreFromGoogleDriveNow,
     exportEncryptedBackupFile,
     importEncryptedBackupFile,
   };

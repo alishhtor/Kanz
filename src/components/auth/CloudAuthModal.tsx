@@ -1,8 +1,22 @@
 "use client";
 
-import React, { useState } from "react";
-import { CheckCircle2, Cloud, Eye, EyeOff, Lock, Mail, ShieldCheck, User, X } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Cloud,
+  Copy,
+  Eye,
+  EyeOff,
+  Lock,
+  Mail,
+  ShieldCheck,
+  User,
+  X,
+} from "lucide-react";
 import { useKanz } from "@/context/KanzProvider";
+import { ModalDialog } from "@/components/ui/ModalDialog";
+import { generateRecoveryCode } from "@/lib/crypto/vault-crypto";
 import { cn } from "@/lib/utils";
 
 interface CloudAuthModalProps {
@@ -22,17 +36,24 @@ export function CloudAuthModal({
   const isAr = settings.language === "ar";
 
   const [mode, setMode] = useState<"login" | "register">(initialMode);
-  const [name, setName] = useState(
-    settings.ownerDisplayName === "حسابي في كنز" ? "" : settings.ownerDisplayName
-  );
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [confirmationSent, setConfirmationSent] = useState(false);
+  const [recoveryCode, setRecoveryCode] = useState<string | null>(null);
 
-  if (!open) return null;
+  useEffect(() => {
+    if (open) {
+      setMode(initialMode);
+      setErrorMsg(null);
+      setConfirmationSent(false);
+      setRecoveryCode(null);
+      setName(settings.ownerDisplayName === "حسابي في كنز" ? "" : settings.ownerDisplayName);
+    }
+  }, [open, initialMode, settings.ownerDisplayName]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -56,13 +77,10 @@ export function CloudAuthModal({
           setConfirmationSent(true);
           return;
         }
+        setRecoveryCode(generateRecoveryCode());
         showToast(
-          isAr
-            ? "تم إنشاء حسابك وتفعيل التشفير والمزامنة السحابية!"
-            : "Account created & encrypted cloud sync active!"
+          isAr ? "تم إنشاء حسابك وتفعيل المزامنة المشفّرة" : "Account created & encrypted sync active"
         );
-        onSuccess?.();
-        onClose();
       } else {
         const res = await loginWithEmail(email, password);
         if (!res.ok) {
@@ -76,9 +94,7 @@ export function CloudAuthModal({
           return;
         }
         showToast(
-          isAr
-            ? "أهلاً بعودتك! تم فك تشفير ومزامنة خزنتك"
-            : "Welcome back! Your encrypted vault is synced"
+          isAr ? "أهلاً بعودتك! تمت استعادة بياناتك بنجاح" : "Welcome back! Your vault is synced"
         );
         onSuccess?.();
         onClose();
@@ -89,40 +105,80 @@ export function CloudAuthModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-xs sm:items-center sm:p-4"
-      onClick={onClose}
+    <ModalDialog
+      open={open}
+      onClose={onClose}
+      titleLabel={isAr ? "الحساب السحابي في كنز" : "Kanz Cloud Account"}
+      maxWidthClass="max-w-md"
     >
-      <div
-        className="animate-kanz-sheet kanz-card w-full max-w-md rounded-t-3xl p-6 sm:rounded-3xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="mb-5 flex items-center justify-between">
+      <div className="overflow-y-auto p-6">
+        <div className="mb-5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-md shadow-emerald-600/25">
               <Cloud className="h-5 w-5" />
             </div>
             <div>
               <h2 className="text-base font-bold">
-                {isAr ? "خزنة كنز السحابية المشفّرة" : "Kanz Encrypted Cloud Vault"}
+                {isAr ? "الحساب السحابي والمزامنة" : "Cloud Account & Sync"}
               </h2>
               <p className="text-[11px] text-[var(--text-secondary)]">
                 {isAr
-                  ? "مزامنة تلقائية بين أجهزتك + روابط حية مشفرة"
-                  : "Auto cross-device sync + live encrypted client links"}
+                  ? "مزامنة مشفّرة بين أجهزتك وتفعيل روابط العملاء الحية"
+                  : "Encrypted sync across devices & live client links"}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl bg-[var(--bg-muted)] p-2 text-[var(--text-secondary)]"
+            aria-label={isAr ? "إغلاق" : "Close"}
+            className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--bg-muted)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        {confirmationSent ? (
+        {recoveryCode ? (
+          <div className="space-y-4 py-2 text-center">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-500">
+              <CheckCircle2 className="h-8 w-8" />
+            </div>
+            <h3 className="text-base font-bold">
+              {isAr ? "تم تفعيل حسابك السحابي بنجاح" : "Cloud Account Activated"}
+            </h3>
+            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+              {isAr
+                ? "احفظ كلمة المرور ومرجع الاسترداد التالي في مكان آمن. تُشفّر بياناتك بكلمة مرورك ولا يمكننا استعادتها إذا فُقدت."
+                : "Save your password and account reference safely. Your encrypted data cannot be recovered if your password is lost."}
+            </p>
+            <div className="flex items-center justify-between gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3">
+              <code dir="ltr" className="tabular-nums text-xs font-bold text-amber-700 dark:text-amber-300">
+                {recoveryCode}
+              </code>
+              <button
+                type="button"
+                onClick={async () => {
+                  await navigator.clipboard.writeText(recoveryCode);
+                  showToast(isAr ? "تم نسخ رمز المرجع" : "Copied");
+                }}
+                aria-label={isAr ? "نسخ الرمز" : "Copy code"}
+                className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-600 text-white"
+              >
+                <Copy className="h-4 w-4" />
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                onSuccess?.();
+                onClose();
+              }}
+              className="min-h-[44px] w-full rounded-2xl bg-emerald-600 py-3 text-sm font-bold text-white"
+            >
+              {isAr ? "المتابعة إلى كنز" : "Continue to Kanz"}
+            </button>
+          </div>
+        ) : confirmationSent ? (
           <div className="space-y-4 py-4 text-center">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-500">
               <CheckCircle2 className="h-8 w-8" />
@@ -132,8 +188,8 @@ export function CloudAuthModal({
             </h3>
             <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
               {isAr
-                ? `أرسلنا رابط تفعيل إلى ${email}. اضغط عليه ثم سجّل الدخول بكلمة مرورك لفتح خزنتك المشفّرة تلقائياً.`
-                : `We sent a confirmation link to ${email}. Confirm it then sign in to activate your encrypted cloud vault.`}
+                ? `أرسلنا رابط التفعيل إلى ${email}. بعد التأكيد سجّل الدخول بكلمة مرورك لتفعيل المزامنة.`
+                : `We sent a confirmation link to ${email}. Confirm it then sign in to activate cloud sync.`}
             </p>
             <button
               type="button"
@@ -141,14 +197,13 @@ export function CloudAuthModal({
                 setConfirmationSent(false);
                 setMode("login");
               }}
-              className="w-full rounded-2xl bg-emerald-600 py-3 text-xs font-bold text-white"
+              className="min-h-[44px] w-full rounded-2xl bg-emerald-600 py-3 text-xs font-bold text-white"
             >
               {isAr ? "الانتقال لتسجيل الدخول" : "Continue to Sign In"}
             </button>
           </div>
         ) : (
           <>
-            {/* Mode Switcher */}
             <div className="mb-4 grid grid-cols-2 rounded-2xl bg-[var(--bg-muted)] p-1">
               <button
                 type="button"
@@ -157,7 +212,7 @@ export function CloudAuthModal({
                   setErrorMsg(null);
                 }}
                 className={cn(
-                  "rounded-xl py-2 text-xs font-bold transition",
+                  "min-h-[44px] rounded-xl py-2 text-xs font-bold transition",
                   mode === "register"
                     ? "bg-[var(--bg-card)] text-[var(--text-primary)] shadow-xs"
                     : "text-[var(--text-secondary)]"
@@ -172,7 +227,7 @@ export function CloudAuthModal({
                   setErrorMsg(null);
                 }}
                 className={cn(
-                  "rounded-xl py-2 text-xs font-bold transition",
+                  "min-h-[44px] rounded-xl py-2 text-xs font-bold transition",
                   mode === "login"
                     ? "bg-[var(--bg-card)] text-[var(--text-primary)] shadow-xs"
                     : "text-[var(--text-secondary)]"
@@ -185,12 +240,13 @@ export function CloudAuthModal({
             <form onSubmit={handleSubmit} className="space-y-3.5">
               {mode === "register" && (
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
-                    {isAr ? "الاسم أو اسم المتجر / الشركة" : "Your Name or Business Name"}
+                  <label htmlFor="auth-name" className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
+                    {isAr ? "اسم الحساب أو المتجر" : "Account or Business Name"}
                   </label>
                   <div className="relative">
                     <User className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-secondary)]" />
                     <input
+                      id="auth-name"
                       type="text"
                       value={name}
                       onChange={(e) => setName(e.target.value)}
@@ -202,15 +258,17 @@ export function CloudAuthModal({
               )}
 
               <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
+                <label htmlFor="auth-email" className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
                   {isAr ? "البريد الإلكتروني" : "Email Address"}
                 </label>
                 <div className="relative">
                   <Mail className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-secondary)]" />
                   <input
+                    id="auth-email"
                     type="email"
                     dir="ltr"
                     required
+                    autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="name@example.com"
@@ -220,33 +278,46 @@ export function CloudAuthModal({
               </div>
 
               <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
-                  {isAr ? "كلمة المرور (تُستخدم لتغليف مفتاح التشفير)" : "Password (wraps your vault key)"}
+                <label htmlFor="auth-pass" className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
+                  {isAr ? "كلمة المرور" : "Password"}
                 </label>
                 <div className="relative">
                   <Lock className="pointer-events-none absolute start-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-secondary)]" />
                   <input
+                    id="auth-pass"
                     type={showPass ? "text" : "password"}
                     dir="ltr"
                     required
                     minLength={6}
+                    autoComplete={mode === "register" ? "new-password" : "current-password"}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
-                    className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 py-3 pe-10 ps-10 text-sm outline-none focus:border-emerald-500"
+                    className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 py-3 pe-12 ps-10 text-sm outline-none focus:border-emerald-500"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPass((s) => !s)}
-                    className="absolute end-3 top-1/2 -translate-y-1/2 text-[var(--text-secondary)]"
+                    aria-label={showPass ? (isAr ? "إخفاء كلمة المرور" : "Hide password") : (isAr ? "إظهار كلمة المرور" : "Show password")}
+                    className="absolute end-1.5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-xl text-[var(--text-secondary)]"
                   >
                     {showPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
                 </div>
+                {mode === "register" && (
+                  <p className="mt-1.5 flex items-start gap-1.5 text-[11px] leading-relaxed text-amber-700 dark:text-amber-300">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      {isAr
+                        ? "تُستخدم كلمة المرور لحماية بياناتك السحابية ولا يمكن استعادتها إن فُقدت — احفظها في مكان آمن."
+                        : "Your password protects your cloud vault and cannot be reset if lost — keep it somewhere safe."}
+                    </span>
+                  </p>
+                )}
               </div>
 
               {errorMsg && (
-                <p className="rounded-xl bg-rose-500/12 px-3 py-2 text-xs font-semibold text-rose-600 dark:text-rose-400">
+                <p className="rounded-xl bg-rose-500/12 px-3 py-2 text-xs font-bold text-rose-600 dark:text-rose-400">
                   {errorMsg}
                 </p>
               )}
@@ -255,15 +326,15 @@ export function CloudAuthModal({
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
                 <span>
                   {isAr
-                    ? "تشفير بصفر معرفة: يتم تغليف مفتاح خزنتك محلياً بكلمة مرورك قبل المزامنة، ولا يمكن لأي خادم قراءة أرصدتك أو ديونك."
-                    : "Zero-Knowledge E2EE: your vault key is wrapped locally before sync. No server can ever read your balances or debts."}
+                    ? "بياناتك تُشفّر قبل مغادرة جهازك ولا يستطيع أي خادم الاطلاع على أرصدتك أو ديونك."
+                    : "Your data is encrypted before leaving your device so no server can ever read it."}
                 </span>
               </div>
 
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full rounded-2xl bg-emerald-600 py-3.5 text-sm font-bold text-white shadow-lg shadow-emerald-600/25 transition hover:bg-emerald-700 active:scale-[0.98] disabled:opacity-50"
+                className="min-h-[48px] w-full rounded-2xl bg-emerald-600 py-3.5 text-sm font-bold text-white shadow-lg shadow-emerald-600/25 transition hover:bg-emerald-700 active:scale-[0.98] disabled:opacity-50"
               >
                 {loading
                   ? "..."
@@ -272,13 +343,13 @@ export function CloudAuthModal({
                       ? "إنشاء حساب وتفعيل المزامنة"
                       : "Create Account & Sync"
                     : isAr
-                      ? "دخول وفتح الخزنة"
-                      : "Sign In & Unlock Vault"}
+                      ? "دخول واستعادة الحساب"
+                      : "Sign In & Restore"}
               </button>
             </form>
           </>
         )}
       </div>
-    </div>
+    </ModalDialog>
   );
 }

@@ -50,9 +50,10 @@ export default function SharedLiveLedgerPage() {
     const html = document.documentElement;
     html.lang = lang;
     html.dir = lang === "ar" ? "rtl" : "ltr";
+    document.title = t.appTitle;
     if (dark) html.classList.add("dark");
     else html.classList.remove("dark");
-  }, [lang, dark]);
+  }, [lang, dark, t.appTitle]);
 
   const decryptRecord = useCallback(async (record: StoredSharedRecord | null) => {
     if (!record || !record.is_active) {
@@ -163,7 +164,6 @@ export default function SharedLiveLedgerPage() {
   return (
     <div className="min-h-screen bg-[var(--bg-page)] text-[var(--text-primary)]">
       <div className="animate-kanz-fade mx-auto max-w-3xl px-4 py-6 sm:px-6">
-        {/* Top Controls */}
         <header className="no-print mb-5 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <div className="kanz-hero-vault flex h-10 w-10 items-center justify-center rounded-xl text-amber-300 shadow-sm">
@@ -181,23 +181,25 @@ export default function SharedLiveLedgerPage() {
             <button
               type="button"
               onClick={() => window.print()}
-              className="kanz-card inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold hover:bg-[var(--bg-muted)]"
+              className="kanz-card inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold hover:bg-[var(--bg-muted)]"
             >
-              <Printer className="h-3.5 w-3.5" />
+              <Printer className="h-4 w-4" />
               <span>{t.common.printPdf}</span>
             </button>
             <button
               type="button"
               onClick={() => setLang((l) => (l === "ar" ? "en" : "ar"))}
-              className="kanz-card inline-flex items-center gap-1 rounded-xl px-2.5 py-2 text-xs font-bold"
+              aria-label={isAr ? "Switch to English" : "التبديل للعربية"}
+              className="kanz-card inline-flex min-h-[44px] items-center gap-1 rounded-xl px-3 py-2 text-xs font-bold"
             >
-              <Languages className="h-3.5 w-3.5" />
+              <Languages className="h-4 w-4" />
               <span>{isAr ? "EN" : "عربي"}</span>
             </button>
             <button
               type="button"
               onClick={() => setDark((d) => !d)}
-              className="kanz-card flex h-9 w-9 items-center justify-center rounded-xl"
+              aria-label={t.settings.theme}
+              className="kanz-card flex h-11 w-11 items-center justify-center rounded-xl"
             >
               {dark ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
             </button>
@@ -237,7 +239,6 @@ export default function SharedLiveLedgerPage() {
             )}
           </div>
 
-          {/* Recipient-Perspective Balances */}
           <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
             {nonZeroBalances.length === 0 ? (
               <div className="col-span-full flex items-center justify-center gap-2 rounded-2xl bg-white/12 p-4 text-center backdrop-blur-md">
@@ -256,7 +257,7 @@ export default function SharedLiveLedgerPage() {
                       {clientOwes ? t.sharedPage.youOweOwner : t.sharedPage.ownerOwesYou}
                     </p>
                     <p className="tabular-nums mt-1 text-2xl font-bold" dir="ltr">
-                      {formatMoney(Math.abs(val), curr)}
+                      {formatMoney(Math.abs(val), curr, { language: lang })}
                     </p>
                   </div>
                 );
@@ -265,7 +266,7 @@ export default function SharedLiveLedgerPage() {
           </div>
         </section>
 
-        {/* Entries Feed with Search & Currency Filter */}
+        {/* Entries Feed */}
         <section className="print-card kanz-card rounded-3xl p-5">
           <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <h2 className="text-base font-bold">
@@ -279,7 +280,7 @@ export default function SharedLiveLedgerPage() {
                     type="button"
                     onClick={() => setCurrencyFilter("all")}
                     className={cn(
-                      "rounded-lg px-2.5 py-1 text-[11px] font-bold",
+                      "min-h-[36px] rounded-lg px-3 py-1 text-xs font-bold",
                       currencyFilter === "all" && "bg-[var(--bg-card)] shadow-2xs"
                     )}
                   >
@@ -291,7 +292,7 @@ export default function SharedLiveLedgerPage() {
                       type="button"
                       onClick={() => setCurrencyFilter(c)}
                       className={cn(
-                        "rounded-lg px-2.5 py-1 text-[11px] font-bold",
+                        "min-h-[36px] rounded-lg px-3 py-1 text-xs font-bold",
                         currencyFilter === c && "bg-[var(--bg-card)] shadow-2xs"
                       )}
                     >
@@ -302,13 +303,14 @@ export default function SharedLiveLedgerPage() {
               )}
 
               <div className="relative flex-1 sm:w-48">
-                <Search className="pointer-events-none absolute start-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-secondary)]" />
+                <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-secondary)]" />
                 <input
                   type="text"
+                  aria-label={t.common.search}
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder={t.common.search}
-                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 py-1.5 pe-3 ps-8 text-xs outline-none focus:border-emerald-500"
+                  className="min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 py-1.5 pe-3 ps-9 text-xs outline-none focus:border-emerald-500"
                 />
               </div>
             </div>
@@ -342,9 +344,13 @@ export default function SharedLiveLedgerPage() {
                           {formatShortDate(entry.date, lang)}
                         </span>
                       </div>
-                      <p className="mt-1 text-sm font-bold">{entry.title}</p>
+                      <p className="mt-1 text-sm font-bold">
+                        <bdi>{entry.title}</bdi>
+                      </p>
                       {entry.notes && (
-                        <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{entry.notes}</p>
+                        <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                          <bdi>{entry.notes}</bdi>
+                        </p>
                       )}
                       {entry.dueDate && (
                         <p className="mt-0.5 text-[11px] font-semibold text-amber-600 dark:text-amber-400">
@@ -363,11 +369,13 @@ export default function SharedLiveLedgerPage() {
                             : "text-emerald-600 dark:text-emerald-400"
                         )}
                       >
-                        {formatMoney(entry.amount, entry.currency)}
+                        {formatMoney(entry.amount, entry.currency, { language: lang })}
                       </p>
                       <p className="tabular-nums text-[11px] text-[var(--text-secondary)]" dir="ltr">
                         {t.debts.runningBalance}:{" "}
-                        {formatMoney(Math.abs(entry.runningBalance), entry.currency)}
+                        {formatMoney(Math.abs(entry.runningBalance), entry.currency, {
+                          language: lang,
+                        })}
                       </p>
                     </div>
                   </div>
