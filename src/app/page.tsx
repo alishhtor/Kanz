@@ -251,9 +251,9 @@ export default function DashboardPage() {
             </p>
           </div>
 
-          {/* Responsive Wallet Strip مع مؤشر Peek واضح للمحفظة الثالثة وأسماء وصول سليمة */}
+          {/* Responsive Wallet Strip — عرض 132px على الهاتف لإظهار طرف البطاقة الثالثة بوضوح (Peek) */}
           <div className="relative mt-5">
-            <div className="no-scrollbar flex w-full max-w-full snap-x snap-mandatory gap-2.5 overflow-x-auto pb-1 pe-6">
+            <div className="no-scrollbar flex w-full max-w-full snap-x snap-mandatory gap-2 overflow-x-auto pb-1 pe-6">
               {activeWallets.map((w) => {
                 const bal = calculateWalletBalance(w, transactions);
                 const formattedBal = formatMoney(bal, w.currency, { hidden, language: lang });
@@ -262,20 +262,20 @@ export default function DashboardPage() {
                     key={w.id}
                     href="/wallets"
                     aria-label={`${w.name} — ${formattedBal}`}
-                    className="flex w-[44%] min-w-[144px] shrink-0 snap-start items-center gap-2.5 rounded-2xl bg-white/10 px-3 py-2.5 ring-1 ring-white/15 backdrop-blur-md transition hover:bg-white/18 sm:w-auto sm:min-w-[164px]"
+                    className="flex w-[132px] min-w-[132px] shrink-0 snap-start items-center gap-2 rounded-2xl bg-white/10 px-2.5 py-2.5 ring-1 ring-white/15 backdrop-blur-md transition hover:bg-white/18 sm:w-auto sm:min-w-[164px] sm:gap-2.5 sm:px-3.5"
                   >
                     <span
                       aria-hidden="true"
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-white shadow-xs"
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl text-white shadow-xs sm:h-8 sm:w-8"
                       style={{ backgroundColor: w.color }}
                     >
-                      <WalletIcon className="h-4 w-4" />
+                      <WalletIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                     </span>
                     <div className="min-w-0">
-                      <p className="truncate text-[11px] font-medium text-emerald-100/85">
+                      <p className="truncate text-[10px] font-medium text-emerald-100/85 sm:text-[11px]">
                         {w.name}
                       </p>
-                      <p dir="ltr" className="tabular-nums truncate text-xs font-bold">
+                      <p dir="ltr" className="tabular-nums truncate text-[11px] font-bold sm:text-xs">
                         {formattedBal}
                       </p>
                     </div>
@@ -286,7 +286,7 @@ export default function DashboardPage() {
             {activeWallets.length > 2 && (
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 end-0 w-8 bg-gradient-to-l from-emerald-950/60 to-transparent ltr:bg-gradient-to-l rtl:bg-gradient-to-r sm:hidden"
+                className="pointer-events-none absolute inset-y-0 end-0 w-7 bg-gradient-to-l from-emerald-950/65 to-transparent rtl:bg-gradient-to-r sm:hidden"
               />
             )}
           </div>
@@ -572,12 +572,12 @@ export default function DashboardPage() {
                                 ? "••••••"
                                 : `${isTransfer ? "" : isPositive ? "+" : "-"}${formatMoney(tx.amount, tx.currency, { language: lang })}`}
                             </span>
-                            {/* إظهار أزرار التعديل/الحذف بنعومة عند التحويم على الحاسوب، والضغط على الصف يفتح التعديل/الحذف على الهاتف */}
+                            {/* إظهار أزرار التعديل/الحذف بتباين عالٍ عند التحويم على الحاسوب */}
                             <div className="hidden items-center gap-0.5 transition lg:flex lg:opacity-0 lg:group-focus-within:opacity-100 lg:group-hover:opacity-100">
                               <button
                                 type="button"
                                 onClick={() => openQuickAddRef.current?.({ editTx: tx })}
-                                className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-secondary)] transition hover:bg-[var(--bg-card)] hover:text-emerald-600"
+                                className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-600 transition hover:bg-[var(--bg-card)] hover:text-emerald-600 dark:text-slate-300 dark:hover:text-emerald-400"
                                 aria-label={`${t.common.edit}: ${tx.title}`}
                               >
                                 <Pencil className="h-4 w-4" />
@@ -585,7 +585,7 @@ export default function DashboardPage() {
                               <button
                                 type="button"
                                 onClick={() => void deleteTransaction(tx.id)}
-                                className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-secondary)] transition hover:bg-rose-500/10 hover:text-rose-500"
+                                className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-600 transition hover:bg-rose-500/15 hover:text-rose-600 dark:text-slate-300 dark:hover:text-rose-400"
                                 aria-label={`${t.common.delete}: ${tx.title}`}
                               >
                                 <Trash2 className="h-4 w-4" />

@@ -76,6 +76,7 @@ export function CloudAuthModal({
           return;
         }
         if (res.needsConfirmation) {
+          setRecoveryCode(generateRecoveryCode());
           setConfirmationSent(true);
           return;
         }
@@ -113,7 +114,7 @@ export function CloudAuthModal({
       titleLabel={isAr ? "الحساب السحابي في كنز" : "Kanz Cloud Account"}
       maxWidthClass="max-w-md"
     >
-      <div className="overflow-y-auto p-6">
+      <div className="kanz-scroll overflow-y-auto p-6">
         <div className="mb-5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-md shadow-emerald-600/25">
@@ -140,7 +141,50 @@ export function CloudAuthModal({
           </button>
         </div>
 
-        {recoveryCode ? (
+        {confirmationSent ? (
+          <div className="space-y-4 py-4 text-center">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-500">
+              <CheckCircle2 className="h-8 w-8" />
+            </div>
+            <h3 className="text-base font-bold">
+              {isAr ? "تحقق من بريدك الإلكتروني" : "Check your inbox"}
+            </h3>
+            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+              {isAr
+                ? `أرسلنا رابط التفعيل إلى ${email}. بعد التأكيد سجّل الدخول بكلمة مرورك لتفعيل المزامنة.`
+                : `We sent a confirmation link to ${email}. Confirm it then sign in to activate cloud sync.`}
+            </p>
+            {recoveryCode && (
+              <div className="flex items-center justify-between gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3">
+                <code dir="ltr" className="tabular-nums text-xs font-bold text-amber-700 dark:text-amber-300">
+                  {recoveryCode}
+                </code>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await navigator.clipboard.writeText(recoveryCode);
+                    showToast(isAr ? "تم نسخ رمز المرجع" : "Copied");
+                  }}
+                  aria-label={isAr ? "نسخ الرمز" : "Copy code"}
+                  className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-600 text-white"
+                >
+                  <Copy className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmationSent(false);
+                setRecoveryCode(null);
+                setMode("login");
+              }}
+              className="min-h-[44px] w-full rounded-2xl bg-emerald-600 py-3 text-xs font-bold text-white"
+            >
+              {isAr ? "الانتقال لتسجيل الدخول" : "Continue to Sign In"}
+            </button>
+          </div>
+        ) : recoveryCode ? (
           <div className="space-y-4 py-2 text-center">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-500">
               <CheckCircle2 className="h-8 w-8" />
@@ -192,30 +236,6 @@ export function CloudAuthModal({
               className="min-h-[48px] w-full rounded-2xl bg-emerald-600 py-3 text-sm font-bold text-white disabled:opacity-45"
             >
               {isAr ? "المتابعة إلى كنز" : "Continue to Kanz"}
-            </button>
-          </div>
-        ) : confirmationSent ? (
-          <div className="space-y-4 py-4 text-center">
-            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-500">
-              <CheckCircle2 className="h-8 w-8" />
-            </div>
-            <h3 className="text-base font-bold">
-              {isAr ? "تحقق من بريدك الإلكتروني" : "Check your inbox"}
-            </h3>
-            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-              {isAr
-                ? `أرسلنا رابط التفعيل إلى ${email}. بعد التأكيد سجّل الدخول بكلمة مرورك لتفعيل المزامنة.`
-                : `We sent a confirmation link to ${email}. Confirm it then sign in to activate cloud sync.`}
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setConfirmationSent(false);
-                setMode("login");
-              }}
-              className="min-h-[44px] w-full rounded-2xl bg-emerald-600 py-3 text-xs font-bold text-white"
-            >
-              {isAr ? "الانتقال لتسجيل الدخول" : "Continue to Sign In"}
             </button>
           </div>
         ) : (
@@ -332,7 +352,7 @@ export function CloudAuthModal({
                 ) : (
                   <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
                     {isAr
-                      ? "نسيت كلمة المرور؟ لأن البيانات مشفّرة بكلمة مرورك الخاصة، لا يمكن فك تشفيرها بدونها. يمكنك إنشاء حساب جديد بريد مختلف أو المتابعة بالنسخة المحلية."
+                      ? "نسيت كلمة المرور؟ لأن البيانات مشفّرة بكلمة مرورك الخاصة، لا يمكن فك تشفيرها بدونها. يمكنك إنشاء حساب جديد ببريد مختلف أو المتابعة بالنسخة المحلية."
                       : "Forgot your password? Because your vault is encrypted with your password, it cannot be recovered without it. You can create a new account or continue locally."}
                   </p>
                 )}

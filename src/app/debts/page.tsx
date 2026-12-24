@@ -334,7 +334,7 @@ export default function DebtsPage() {
         onClose={() => setModalOpen(false)}
         titleLabel={t.debts.newContact}
       >
-        <div className="overflow-y-auto p-5">
+        <div className="kanz-scroll overflow-y-auto p-5">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-lg font-bold">{t.debts.newContact}</h2>
             <button

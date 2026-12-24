@@ -140,9 +140,9 @@ export function BiDiSafeText({ text }: { text: string }) {
     <>
       {parts.map((part, idx) =>
         /^(#[A-Za-z0-9-]+|\+\d{6,})$/.test(part) ? (
-          <span key={idx} dir="ltr" className="tabular-nums inline-block [unicode-bidi:isolate]">
+          <bdi key={idx} dir="ltr" className="tabular-nums inline-block [unicode-bidi:isolate]">
             {part}
-          </span>
+          </bdi>
         ) : (
           <React.Fragment key={idx}>{part}</React.Fragment>
         )

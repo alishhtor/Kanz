@@ -21,7 +21,7 @@ import {
 } from "@/lib/crypto/vault-crypto";
 import { formatMoney } from "@/lib/finance/ledger-engine";
 import { getTranslations } from "@/lib/i18n/translations";
-import { ContactAvatar } from "@/components/ui/CategoryIcon";
+import { BiDiSafeText, ContactAvatar } from "@/components/ui/CategoryIcon";
 import {
   fetchSharedLedgerCiphertext,
   subscribeToSharedLedger,
@@ -345,11 +345,11 @@ export default function SharedLiveLedgerPage() {
                         </span>
                       </div>
                       <p className="mt-1 text-sm font-bold">
-                        <bdi>{entry.title}</bdi>
+                        <BiDiSafeText text={entry.title} />
                       </p>
                       {entry.notes && (
                         <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                          <bdi>{entry.notes}</bdi>
+                          <BiDiSafeText text={entry.notes} />
                         </p>
                       )}
                       {entry.dueDate && (
@@ -360,22 +360,26 @@ export default function SharedLiveLedgerPage() {
                     </div>
 
                     <div className="shrink-0 text-end">
-                      <p
-                        dir="ltr"
-                        className={cn(
-                          "tabular-nums text-sm font-bold",
-                          isDebitToClient
-                            ? "text-amber-600 dark:text-amber-400"
-                            : "text-emerald-600 dark:text-emerald-400"
-                        )}
-                      >
-                        {formatMoney(entry.amount, entry.currency, { language: lang })}
+                      <p className="text-sm font-bold">
+                        <bdi
+                          dir="ltr"
+                          className={cn(
+                            "tabular-nums inline-block [unicode-bidi:isolate]",
+                            isDebitToClient
+                              ? "text-amber-600 dark:text-amber-400"
+                              : "text-emerald-600 dark:text-emerald-400"
+                          )}
+                        >
+                          {formatMoney(entry.amount, entry.currency, { language: lang })}
+                        </bdi>
                       </p>
-                      <p className="tabular-nums text-[11px] text-[var(--text-secondary)]" dir="ltr">
+                      <p className="text-[11px] text-[var(--text-secondary)]">
                         {t.debts.runningBalance}:{" "}
-                        {formatMoney(Math.abs(entry.runningBalance), entry.currency, {
-                          language: lang,
-                        })}
+                        <bdi dir="ltr" className="tabular-nums inline-block [unicode-bidi:isolate]">
+                          {formatMoney(Math.abs(entry.runningBalance), entry.currency, {
+                            language: lang,
+                          })}
+                        </bdi>
                       </p>
                     </div>
                   </div>

@@ -151,7 +151,7 @@ export function CommandPaletteModal({ open, onClose, onQuickAdd }: CommandPalett
         </button>
       </div>
 
-      <div className="max-h-[65dvh] space-y-4 overflow-y-auto p-4">
+      <div className="kanz-scroll max-h-[65dvh] space-y-4 overflow-y-auto p-4">
         {/* Quick Actions */}
         {!q && (
           <div>

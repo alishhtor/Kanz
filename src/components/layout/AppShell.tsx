@@ -302,7 +302,11 @@ export function AppShell({
                   onSubmit={handleSaveQuickRate}
                   className="kanz-card animate-kanz-fade absolute start-0 top-12 z-40 flex items-center gap-2 rounded-2xl p-2.5"
                 >
-                  <label htmlFor="quick-rate-input" className="text-[11px] font-bold text-[var(--text-secondary)]">
+                  <label
+                    htmlFor="quick-rate-input"
+                    dir="ltr"
+                    className="shrink-0 whitespace-nowrap text-xs font-bold text-[var(--text-secondary)] [unicode-bidi:isolate]"
+                  >
                     1 USD =
                   </label>
                   <input
@@ -313,13 +317,15 @@ export function AppShell({
                     autoFocus
                     value={rateDraft}
                     onChange={(e) => setRateDraft(e.target.value)}
-                    className="tabular-nums h-9 w-24 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-2.5 text-xs font-bold outline-none focus:border-emerald-500"
+                    className="tabular-nums h-9 w-24 shrink-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-2.5 text-xs font-bold outline-none focus:border-emerald-500"
                   />
-                  <span className="text-[11px] font-bold text-[var(--text-secondary)]">IQD</span>
+                  <span className="shrink-0 whitespace-nowrap text-xs font-bold text-[var(--text-secondary)]">
+                    IQD
+                  </span>
                   <button
                     type="submit"
                     aria-label={t.common.save}
-                    className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600 text-white hover:bg-emerald-700"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white hover:bg-emerald-700"
                   >
                     <Check className="h-4 w-4" />
                   </button>

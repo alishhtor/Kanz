@@ -393,7 +393,7 @@ export default function WalletsPage() {
                           type="button"
                           onClick={() => openQuickAddRef.current?.({ editTx: tx })}
                           aria-label={`${t.common.edit}: ${tx.title}`}
-                          className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-muted)] hover:text-emerald-600"
+                          className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-600 hover:bg-[var(--bg-muted)] hover:text-emerald-600 dark:text-slate-300 dark:hover:text-emerald-400"
                         >
                           <Pencil className="h-4 w-4" />
                         </button>
@@ -401,7 +401,7 @@ export default function WalletsPage() {
                           type="button"
                           onClick={() => void deleteTransaction(tx.id)}
                           aria-label={`${t.common.delete}: ${tx.title}`}
-                          className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-rose-500/10 hover:text-rose-500"
+                          className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-600 hover:bg-rose-500/15 hover:text-rose-600 dark:text-slate-300 dark:hover:text-rose-400"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -421,7 +421,7 @@ export default function WalletsPage() {
         onClose={() => setWalletModalOpen(false)}
         titleLabel={t.wallets.newWallet}
       >
-        <div className="overflow-y-auto p-5">
+        <div className="kanz-scroll overflow-y-auto p-5">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-lg font-bold">{t.wallets.newWallet}</h2>
             <button
@@ -535,7 +535,7 @@ export default function WalletsPage() {
         onClose={() => setBudgetModalOpen(false)}
         titleLabel={t.wallets.addBudget}
       >
-        <div className="overflow-y-auto p-5">
+        <div className="kanz-scroll overflow-y-auto p-5">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-lg font-bold">{t.wallets.addBudget}</h2>
             <button

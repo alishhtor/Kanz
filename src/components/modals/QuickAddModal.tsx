@@ -291,7 +291,7 @@ export function QuickAddModal({ open, options, onClose }: QuickAddModalProps) {
       </div>
 
       {/* Scrollable Body */}
-      <form id="kanz-quick-add-form" onSubmit={handleSubmit} className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+      <form id="kanz-quick-add-form" onSubmit={handleSubmit} className="kanz-scroll flex-1 space-y-4 overflow-y-auto px-5 py-4">
         {/* Oversized Live Amount Card */}
         <div className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/55 p-4">
           <div className="mb-2 flex items-center justify-between gap-2">

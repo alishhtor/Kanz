@@ -339,35 +339,51 @@ export default function ContactLedgerPage() {
                 </code>
               </div>
 
-              <div className="flex flex-wrap gap-2">
-                {cloudUser && (
+              <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
+                {cloudUser ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyLink()}
+                      className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+                    >
+                      <Copy className="h-4 w-4" />
+                      <span>{t.common.copyLink}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleWhatsApp()}
+                      className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl bg-[#25D366] px-4 py-2 text-xs font-bold text-white hover:brightness-95"
+                    >
+                      <MessageCircle className="h-4 w-4" />
+                      <span>{t.common.shareWhatsApp}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowQr((v) => !v)}
+                      className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-2 text-xs font-bold hover:bg-[var(--bg-muted)]"
+                    >
+                      <QrCode className="h-4 w-4 text-emerald-600" />
+                      <span>{isAr ? "باركود QR" : "QR Code"}</span>
+                    </button>
+                  </>
+                ) : (
                   <button
                     type="button"
-                    onClick={() => void handleCopyLink()}
-                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+                    onClick={() => {
+                      showToast(
+                        isAr
+                          ? "فعّل الحساب السحابي أولاً لإرسال الرابط الحي لعميلك عبر واتساب"
+                          : "Enable your cloud account first to send a live WhatsApp link"
+                      );
+                      openAuthModal("register");
+                    }}
+                    className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/70 px-4 py-2 text-xs font-bold text-[var(--text-secondary)] hover:bg-[var(--bg-muted)]"
                   >
-                    <Copy className="h-4 w-4" />
-                    <span>{t.common.copyLink}</span>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => void handleWhatsApp()}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#25D366] px-4 py-2 text-xs font-bold text-white hover:brightness-95"
-                >
-                  <MessageCircle className="h-4 w-4" />
-                  <span>{t.common.shareWhatsApp}</span>
-                </button>
-
-                {cloudUser && (
-                  <button
-                    type="button"
-                    onClick={() => setShowQr((v) => !v)}
-                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-2 text-xs font-bold hover:bg-[var(--bg-muted)]"
-                  >
-                    <QrCode className="h-4 w-4 text-emerald-600" />
-                    <span>{isAr ? "باركود QR" : "QR Code"}</span>
+                    <Lock className="h-3.5 w-3.5" />
+                    <span>{t.common.shareWhatsApp}</span>
                   </button>
                 )}
 
@@ -375,7 +391,7 @@ export default function ContactLedgerPage() {
                   href={shareUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-2 text-xs font-bold hover:bg-[var(--bg-muted)]"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-2 text-xs font-bold hover:bg-[var(--bg-muted)]"
                 >
                   <ExternalLink className="h-4 w-4" />
                   <span>{t.debts.previewLiveLink}</span>
@@ -391,7 +407,7 @@ export default function ContactLedgerPage() {
                         : "Rotated link; old link revoked"
                     );
                   }}
-                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-2 text-xs font-bold text-[var(--text-secondary)] hover:bg-[var(--bg-muted)]"
+                  className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-2 text-xs font-bold text-[var(--text-secondary)] hover:bg-[var(--bg-muted)]"
                 >
                   <RefreshCw className="h-4 w-4" />
                   <span>{t.debts.rotateLink}</span>
@@ -480,26 +496,30 @@ export default function ContactLedgerPage() {
 
                     <div className="flex shrink-0 items-center gap-1">
                       <div className="text-end">
-                        <p
-                          dir="ltr"
-                          className={cn(
-                            "tabular-nums inline-block text-sm font-bold [unicode-bidi:isolate]",
-                            isGave
-                              ? "text-amber-600 dark:text-amber-400"
-                              : "text-emerald-600 dark:text-emerald-400"
-                          )}
-                        >
-                          {hidden
-                            ? "••••••"
-                            : `${isGave ? "+" : "-"}${formatMoney(entry.amount, entry.currency, { language: lang })}`}
+                        <p className="text-sm font-bold">
+                          <bdi
+                            dir="ltr"
+                            className={cn(
+                              "tabular-nums inline-block [unicode-bidi:isolate]",
+                              isGave
+                                ? "text-amber-600 dark:text-amber-400"
+                                : "text-emerald-600 dark:text-emerald-400"
+                            )}
+                          >
+                            {hidden
+                              ? "••••••"
+                              : `${isGave ? "+" : "-"}${formatMoney(entry.amount, entry.currency, { language: lang })}`}
+                          </bdi>
                         </p>
-                        <p className="tabular-nums text-[11px] text-[var(--text-secondary)]" dir="ltr">
+                        <p className="text-[11px] text-[var(--text-secondary)]">
                           {t.debts.runningBalance}:{" "}
-                          {formatMoney(entry.runningBalance, entry.currency, {
-                            hidden,
-                            signed: true,
-                            language: lang,
-                          })}
+                          <bdi dir="ltr" className="tabular-nums inline-block [unicode-bidi:isolate]">
+                            {formatMoney(entry.runningBalance, entry.currency, {
+                              hidden,
+                              signed: true,
+                              language: lang,
+                            })}
+                          </bdi>
                         </p>
                       </div>
                       <div className="no-print hidden items-center gap-0.5 transition lg:flex lg:opacity-0 lg:group-focus-within:opacity-100 lg:group-hover:opacity-100">
@@ -508,7 +528,7 @@ export default function ContactLedgerPage() {
                             type="button"
                             onClick={() => openQuickAddRef.current?.({ editTx: rawTx })}
                             aria-label={`${t.common.edit}: ${entry.title}`}
-                            className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-muted)] hover:text-emerald-600"
+                            className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-600 hover:bg-[var(--bg-muted)] hover:text-emerald-600 dark:text-slate-300 dark:hover:text-emerald-400"
                           >
                             <Pencil className="h-4 w-4" />
                           </button>
@@ -517,7 +537,7 @@ export default function ContactLedgerPage() {
                           type="button"
                           onClick={() => void deleteTransaction(entry.id)}
                           aria-label={`${t.common.delete}: ${entry.title}`}
-                          className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-rose-500/10 hover:text-rose-500"
+                          className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-600 hover:bg-rose-500/15 hover:text-rose-600 dark:text-slate-300 dark:hover:text-rose-400"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
