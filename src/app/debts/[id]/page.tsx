@@ -30,7 +30,7 @@ import {
   buildWhatsAppReminderUrl,
   formatMoney,
 } from "@/lib/finance/ledger-engine";
-import { ContactAvatar } from "@/components/ui/CategoryIcon";
+import { BiDiSafeText, ContactAvatar } from "@/components/ui/CategoryIcon";
 import { ConfirmSheet } from "@/components/ui/ConfirmSheet";
 import { QrCodeDisplay } from "@/components/ui/QrCodeDisplay";
 import { cn, formatShortDate } from "@/lib/utils";
@@ -456,7 +456,7 @@ export default function ContactLedgerPage() {
                         </span>
                       </div>
                       <p className="mt-1 text-sm font-bold">
-                        <bdi>{entry.title}</bdi>
+                        <BiDiSafeText text={entry.title} />
                       </p>
                       {rawTx?.notes && (
                         <p className="mt-0.5 flex items-center gap-1 text-xs text-[var(--text-secondary)]">

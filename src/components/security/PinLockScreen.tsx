@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { Delete, Lock, RotateCcw, ShieldCheck } from "lucide-react";
 import { useKanz } from "@/context/KanzProvider";
 import { ConfirmSheet } from "@/components/ui/ConfirmSheet";
+import { triggerHaptic } from "@/lib/utils";
 
 const LOCKOUT_KEY = "kanz_pin_lockout_v1";
 
@@ -79,6 +80,7 @@ export function PinLockScreen() {
 
   const handleDigit = async (d: string) => {
     if (isTemporarilyLocked || pin.length >= targetLen) return;
+    triggerHaptic(8);
     const next = pin + d;
     setPin(next);
     setError(false);

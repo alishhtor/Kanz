@@ -44,6 +44,7 @@ export function CloudAuthModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [confirmationSent, setConfirmationSent] = useState(false);
   const [recoveryCode, setRecoveryCode] = useState<string | null>(null);
+  const [recoverySavedAck, setRecoverySavedAck] = useState(false);
 
   useEffect(() => {
     if (open) {
@@ -51,6 +52,7 @@ export function CloudAuthModal({
       setErrorMsg(null);
       setConfirmationSent(false);
       setRecoveryCode(null);
+      setRecoverySavedAck(false);
       setName(settings.ownerDisplayName === "حسابي في كنز" ? "" : settings.ownerDisplayName);
     }
   }, [open, initialMode, settings.ownerDisplayName]);
@@ -167,13 +169,27 @@ export function CloudAuthModal({
                 <Copy className="h-4 w-4" />
               </button>
             </div>
+            <label className="flex min-h-[40px] cursor-pointer items-center justify-center gap-2 text-xs text-[var(--text-secondary)]">
+              <input
+                type="checkbox"
+                checked={recoverySavedAck}
+                onChange={(e) => setRecoverySavedAck(e.target.checked)}
+                className="h-4 w-4 rounded accent-emerald-600"
+              />
+              <span>
+                {isAr
+                  ? "أؤكد أنني حفظت كلمة المرور ومرجع الاسترداد في مكان آمن"
+                  : "I saved my password and recovery reference safely"}
+              </span>
+            </label>
             <button
               type="button"
+              disabled={!recoverySavedAck}
               onClick={() => {
                 onSuccess?.();
                 onClose();
               }}
-              className="min-h-[44px] w-full rounded-2xl bg-emerald-600 py-3 text-sm font-bold text-white"
+              className="min-h-[48px] w-full rounded-2xl bg-emerald-600 py-3 text-sm font-bold text-white disabled:opacity-45"
             >
               {isAr ? "المتابعة إلى كنز" : "Continue to Kanz"}
             </button>
@@ -304,7 +320,7 @@ export function CloudAuthModal({
                     {showPass ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
                 </div>
-                {mode === "register" && (
+                {mode === "register" ? (
                   <p className="mt-1.5 flex items-start gap-1.5 text-[11px] leading-relaxed text-amber-700 dark:text-amber-300">
                     <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                     <span>
@@ -312,6 +328,12 @@ export function CloudAuthModal({
                         ? "تُستخدم كلمة المرور لحماية بياناتك السحابية ولا يمكن استعادتها إن فُقدت — احفظها في مكان آمن."
                         : "Your password protects your cloud vault and cannot be reset if lost — keep it somewhere safe."}
                     </span>
+                  </p>
+                ) : (
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                    {isAr
+                      ? "نسيت كلمة المرور؟ لأن البيانات مشفّرة بكلمة مرورك الخاصة، لا يمكن فك تشفيرها بدونها. يمكنك إنشاء حساب جديد بريد مختلف أو المتابعة بالنسخة المحلية."
+                      : "Forgot your password? Because your vault is encrypted with your password, it cannot be recovered without it. You can create a new account or continue locally."}
                   </p>
                 )}
               </div>

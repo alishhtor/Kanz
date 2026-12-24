@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 
 interface ModalDialogProps {
@@ -13,11 +14,8 @@ interface ModalDialogProps {
 }
 
 /**
- * حاوية نافذة/درج سفلي موحدة تدعم إمكانية الوصول الكاملة:
- * - role="dialog" + aria-modal="true"
- * - الإغلاق عبر مفتاح Escape
- * - منع تمرير الخلفية
- * - طبقة z-[60] أعلى دائماً من شريط التنقل السفلي (z-30)
+ * حاوية نافذة/درج سفلي تُصيّر عبر createPortal مباشرة داخل document.body
+ * لضمان خروجها من أي stacking context خاص بالصفحة وظهورها دائماً فوق الشريط السفلي (z-30)
  */
 export function ModalDialog({
   open,
@@ -28,6 +26,11 @@ export function ModalDialog({
   className,
 }: ModalDialogProps) {
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -41,7 +44,6 @@ export function ModalDialog({
       }
     };
     window.addEventListener("keydown", onKeyDown);
-    // نقل التركيز داخل النافذة لدعم لوحة المفاتيح
     panelRef.current?.focus();
 
     return () => {
@@ -50,9 +52,9 @@ export function ModalDialog({
     };
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!open || !mounted) return null;
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-[60] flex items-end justify-center bg-black/60 p-0 backdrop-blur-xs sm:items-center sm:p-4"
       onClick={onClose}
@@ -72,6 +74,7 @@ export function ModalDialog({
       >
         {children}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

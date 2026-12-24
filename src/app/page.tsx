@@ -26,7 +26,7 @@ import {
   convertCurrency,
   formatMoney,
 } from "@/lib/finance/ledger-engine";
-import { CategoryIcon, ContactAvatar } from "@/components/ui/CategoryIcon";
+import { BiDiSafeText, CategoryIcon, ContactAvatar } from "@/components/ui/CategoryIcon";
 import { cn, formatAccountCount, formatShortDate, todayIsoDate } from "@/lib/utils";
 import type { CurrencyCode, Transaction, TransactionType } from "@/types/kanz";
 
@@ -206,7 +206,7 @@ export default function DashboardPage() {
                 type="button"
                 onClick={() => setHeroMode("liquidity")}
                 className={cn(
-                  "min-h-[38px] rounded-xl px-3.5 py-1.5 text-xs font-bold transition",
+                  "min-h-[44px] rounded-xl px-4 py-2 text-xs font-bold transition",
                   heroMode === "liquidity"
                     ? "bg-white text-emerald-950 shadow-xs"
                     : "text-emerald-100/85 hover:text-white"
@@ -218,7 +218,7 @@ export default function DashboardPage() {
                 type="button"
                 onClick={() => setHeroMode("networth")}
                 className={cn(
-                  "min-h-[38px] rounded-xl px-3.5 py-1.5 text-xs font-bold transition",
+                  "min-h-[44px] rounded-xl px-4 py-2 text-xs font-bold transition",
                   heroMode === "networth"
                     ? "bg-white text-emerald-950 shadow-xs"
                     : "text-emerald-100/85 hover:text-white"
@@ -251,32 +251,44 @@ export default function DashboardPage() {
             </p>
           </div>
 
-          {/* Responsive Wallet Strip — بدون خروج عن حدود العرض على شاشة 390px */}
-          <div className="no-scrollbar relative mt-5 flex w-full max-w-full snap-x snap-mandatory gap-2.5 overflow-x-auto pb-1">
-            {activeWallets.map((w) => {
-              const bal = calculateWalletBalance(w, transactions);
-              return (
-                <Link
-                  key={w.id}
-                  href="/wallets"
-                  className="flex min-w-[160px] shrink-0 snap-start items-center gap-2.5 rounded-2xl bg-white/10 px-3.5 py-2.5 ring-1 ring-white/15 backdrop-blur-md transition hover:bg-white/18"
-                >
-                  <span
-                    aria-hidden="true"
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-white shadow-xs"
-                    style={{ backgroundColor: w.color }}
+          {/* Responsive Wallet Strip مع مؤشر Peek واضح للمحفظة الثالثة وأسماء وصول سليمة */}
+          <div className="relative mt-5">
+            <div className="no-scrollbar flex w-full max-w-full snap-x snap-mandatory gap-2.5 overflow-x-auto pb-1 pe-6">
+              {activeWallets.map((w) => {
+                const bal = calculateWalletBalance(w, transactions);
+                const formattedBal = formatMoney(bal, w.currency, { hidden, language: lang });
+                return (
+                  <Link
+                    key={w.id}
+                    href="/wallets"
+                    aria-label={`${w.name} — ${formattedBal}`}
+                    className="flex w-[44%] min-w-[144px] shrink-0 snap-start items-center gap-2.5 rounded-2xl bg-white/10 px-3 py-2.5 ring-1 ring-white/15 backdrop-blur-md transition hover:bg-white/18 sm:w-auto sm:min-w-[164px]"
                   >
-                    <WalletIcon className="h-4 w-4" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="truncate text-[11px] font-medium text-emerald-100/85">{w.name}</p>
-                    <p dir="ltr" className="tabular-nums text-xs font-bold">
-                      {formatMoney(bal, w.currency, { hidden, language: lang })}
-                    </p>
-                  </div>
-                </Link>
-              );
-            })}
+                    <span
+                      aria-hidden="true"
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-white shadow-xs"
+                      style={{ backgroundColor: w.color }}
+                    >
+                      <WalletIcon className="h-4 w-4" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-[11px] font-medium text-emerald-100/85">
+                        {w.name}
+                      </p>
+                      <p dir="ltr" className="tabular-nums truncate text-xs font-bold">
+                        {formattedBal}
+                      </p>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+            {activeWallets.length > 2 && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 end-0 w-8 bg-gradient-to-l from-emerald-950/60 to-transparent ltr:bg-gradient-to-l rtl:bg-gradient-to-r sm:hidden"
+              />
+            )}
           </div>
         </section>
 
@@ -505,7 +517,8 @@ export default function DashboardPage() {
                           <button
                             type="button"
                             onClick={() => openQuickAddRef.current?.({ editTx: tx })}
-                            className="flex min-h-[44px] min-w-0 flex-1 items-center gap-3 text-start"
+                            aria-label={`${tx.title} — ${contact ? contact.name : category ? (isAr ? category.nameAr : category.nameEn) : t.tx[tx.type]}`}
+                            className="flex min-h-[46px] min-w-0 flex-1 items-center gap-3 text-start"
                           >
                             {contact ? (
                               <ContactAvatar name={contact.name} kind={contact.kind} size="sm" />
@@ -529,7 +542,7 @@ export default function DashboardPage() {
 
                             <div className="min-w-0">
                               <p className="truncate text-sm font-bold">
-                                <bdi>{tx.title}</bdi>
+                                <BiDiSafeText text={tx.title} />
                               </p>
                               <p className="truncate text-[11px] text-[var(--text-secondary)]">
                                 {contact
@@ -547,7 +560,7 @@ export default function DashboardPage() {
                             <span
                               dir="ltr"
                               className={cn(
-                                "tabular-nums text-sm font-bold",
+                                "tabular-nums inline-block text-sm font-bold [unicode-bidi:isolate]",
                                 isTransfer
                                   ? "text-indigo-500"
                                   : isPositive
@@ -559,22 +572,25 @@ export default function DashboardPage() {
                                 ? "••••••"
                                 : `${isTransfer ? "" : isPositive ? "+" : "-"}${formatMoney(tx.amount, tx.currency, { language: lang })}`}
                             </span>
-                            <button
-                              type="button"
-                              onClick={() => openQuickAddRef.current?.({ editTx: tx })}
-                              className="flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-secondary)] transition hover:bg-[var(--bg-card)] hover:text-emerald-600"
-                              aria-label={`${t.common.edit}: ${tx.title}`}
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => void deleteTransaction(tx.id)}
-                              className="flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-secondary)] transition hover:bg-rose-500/10 hover:text-rose-500"
-                              aria-label={`${t.common.delete}: ${tx.title}`}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
+                            {/* إظهار أزرار التعديل/الحذف بنعومة عند التحويم على الحاسوب، والضغط على الصف يفتح التعديل/الحذف على الهاتف */}
+                            <div className="hidden items-center gap-0.5 transition lg:flex lg:opacity-0 lg:group-focus-within:opacity-100 lg:group-hover:opacity-100">
+                              <button
+                                type="button"
+                                onClick={() => openQuickAddRef.current?.({ editTx: tx })}
+                                className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-secondary)] transition hover:bg-[var(--bg-card)] hover:text-emerald-600"
+                                aria-label={`${t.common.edit}: ${tx.title}`}
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void deleteTransaction(tx.id)}
+                                className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-secondary)] transition hover:bg-rose-500/10 hover:text-rose-500"
+                                aria-label={`${t.common.delete}: ${tx.title}`}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </div>
                           </div>
                         </div>
                       );

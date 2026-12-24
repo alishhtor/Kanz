@@ -179,7 +179,8 @@ export interface Budget {
 }
 
 export type AppLanguage = "ar" | "en";
-export type AppTheme = "light" | "dark";
+export type AppTheme = "system" | "light" | "dark";
+export type AutoLockMinutes = 0 | 1 | 5 | 15;
 
 export interface KanzSettings {
   id: "main";
@@ -193,6 +194,7 @@ export interface KanzSettings {
   pinLength?: number;
   pinHash?: string;
   pinSalt?: string;
+  autoLockMinutes?: AutoLockMinutes;
   ownerDisplayName: string;
   onboardingCompleted?: boolean;
   isDemoDataLoaded?: boolean;

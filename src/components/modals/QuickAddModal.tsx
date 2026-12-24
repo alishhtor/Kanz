@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { Building2, Calculator, Lock, Plus, User, X } from "lucide-react";
+import { Building2, Calculator, Lock, Plus, Trash2, User, X } from "lucide-react";
 import { useKanz } from "@/context/KanzProvider";
 import {
   ALL_CURRENCY_CODES,
@@ -13,7 +13,7 @@ import {
 import { convertCurrency, formatMoney } from "@/lib/finance/ledger-engine";
 import { CategoryIcon } from "@/components/ui/CategoryIcon";
 import { ModalDialog } from "@/components/ui/ModalDialog";
-import { cn, evaluateSafeMath, todayIsoDate } from "@/lib/utils";
+import { cn, evaluateSafeMath, formatLiveMathInput, todayIsoDate, triggerHaptic } from "@/lib/utils";
 import type { QuickAddTriggerOptions } from "@/components/layout/AppShell";
 
 interface QuickAddModalProps {
@@ -33,6 +33,7 @@ export function QuickAddModal({ open, options, onClose }: QuickAddModalProps) {
     settings,
     t,
     saveTransaction,
+    deleteTransaction,
     saveContact,
     showToast,
   } = useKanz();
@@ -68,7 +69,7 @@ export function QuickAddModal({ open, options, onClose }: QuickAddModalProps) {
 
     if (editTx) {
       setType(editTx.type);
-      setAmountExpr(String(editTx.amount));
+      setAmountExpr(formatLiveMathInput(String(editTx.amount)));
       setCurrency(editTx.currency);
       setWalletId(editTx.walletId || "");
       setToWalletId(editTx.toWalletId || "");
@@ -85,7 +86,7 @@ export function QuickAddModal({ open, options, onClose }: QuickAddModalProps) {
 
     const initialType = options?.type || "expense";
     setType(initialType);
-    setAmountExpr(options?.amount ? String(options.amount) : "");
+    setAmountExpr(options?.amount ? formatLiveMathInput(String(options.amount)) : "");
     setTitle(options?.title || "");
     setNotes("");
     setIsPrivateNote(false);
@@ -222,6 +223,7 @@ export function QuickAddModal({ open, options, onClose }: QuickAddModalProps) {
         dueDate: isDebt && dueDate ? dueDate : undefined,
       });
 
+      triggerHaptic(10);
       showToast(
         editTx
           ? isAr
@@ -322,7 +324,7 @@ export function QuickAddModal({ open, options, onClose }: QuickAddModalProps) {
             inputMode="decimal"
             dir="ltr"
             value={amountExpr}
-            onChange={(e) => setAmountExpr(e.target.value)}
+            onChange={(e) => setAmountExpr(formatLiveMathInput(e.target.value))}
             placeholder="0"
             className="tabular-nums w-full bg-transparent text-center text-3xl font-bold tracking-tight outline-none placeholder:opacity-30"
             required
@@ -343,7 +345,7 @@ export function QuickAddModal({ open, options, onClose }: QuickAddModalProps) {
               <button
                 key={val}
                 type="button"
-                onClick={() => setAmountExpr(String(val))}
+                onClick={() => setAmountExpr(formatLiveMathInput(String(val)))}
                 className="tabular-nums min-h-[36px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-1 text-xs font-bold text-[var(--text-secondary)] transition hover:border-emerald-500 hover:text-emerald-600"
                 dir="ltr"
               >
@@ -616,9 +618,22 @@ export function QuickAddModal({ open, options, onClose }: QuickAddModalProps) {
         </div>
       </form>
 
-      {/* Sticky Footer — أزرار الحفظ والإلغاء ظاهرة دائماً على الهاتف */}
+      {/* Sticky Footer — أزرار الحفظ والإلغاء والحذف (عند التعديل) */}
       <div className="shrink-0 border-t border-[var(--border-subtle)] bg-[var(--bg-card)] px-5 py-3.5">
         <div className="flex gap-2.5">
+          {editTx && (
+            <button
+              type="button"
+              onClick={async () => {
+                await deleteTransaction(editTx.id);
+                onClose();
+              }}
+              aria-label={t.common.delete}
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-rose-500/25 bg-rose-500/10 text-rose-600 transition hover:bg-rose-500/20"
+            >
+              <Trash2 className="h-4.5 w-4.5" />
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}

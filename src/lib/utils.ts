@@ -72,6 +72,51 @@ export function formatEntryCount(count: number, lang: "ar" | "en"): string {
 }
 
 /**
+ * نبضة لمسية خفيفة على الهواتف الداعمة دون إزعاج (تُحترم تفضيلات تقليل الحركة)
+ */
+export function triggerHaptic(durationMs = 8): void {
+  if (typeof window === "undefined" || typeof navigator === "undefined") return;
+  try {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (typeof navigator.vibrate === "function") {
+      navigator.vibrate(durationMs);
+    }
+  } catch {
+    // ignore on unsupported browsers
+  }
+}
+
+/**
+ * تنسيق فواصل الآلاف لحظياً داخل حقل المبلغ مع الحفاظ على دعم العمليات الحسابية (+ - * /)
+ */
+export function formatLiveMathInput(raw: string): string {
+  const normalized = raw
+    .replace(/,/g, "")
+    .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+  return normalized.replace(/\d+(?:\.\d*)?/g, (match) => {
+    const [intPart, decPart] = match.split(".");
+    const formattedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    return decPart !== undefined ? `${formattedInt}.${decPart}` : formattedInt;
+  });
+}
+
+/**
+ * تقييم قوة كلمة المرور (0 إلى 4) لمؤشر القوة البصري
+ */
+export function getPasswordStrength(password: string): 0 | 1 | 2 | 3 | 4 {
+  if (!password) return 0;
+  let score = 0;
+  if (password.length >= 10) score++;
+  if (password.length >= 14) score++;
+  if (/[a-z]/.test(password) && /[A-Z]/.test(password)) score++;
+  if (/\d/.test(password) && /[^A-Za-z0-9]/.test(password)) score++;
+  else if (/\d/.test(password) || /[^A-Za-z0-9]/.test(password)) {
+    if (score < 3 && password.length >= 10) score++;
+  }
+  return Math.min(4, Math.max(1, score)) as 0 | 1 | 2 | 3 | 4;
+}
+
+/**
  * حاسبة آمنة لتقييم العمليات البسيطة داخل خانة المبلغ (مثل 25000 + 15000 * 2) بدون eval
  */
 export function evaluateSafeMath(expression: string): number | null {

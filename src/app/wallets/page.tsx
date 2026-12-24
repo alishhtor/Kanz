@@ -21,7 +21,7 @@ import {
   formatMoney,
 } from "@/lib/finance/ledger-engine";
 import { ConfirmSheet } from "@/components/ui/ConfirmSheet";
-import { CategoryIcon, CurrencyBadge } from "@/components/ui/CategoryIcon";
+import { BiDiSafeText, CategoryIcon, CurrencyBadge } from "@/components/ui/CategoryIcon";
 import { ModalDialog } from "@/components/ui/ModalDialog";
 import {
   ALL_CURRENCY_CODES,
@@ -363,7 +363,7 @@ export default function WalletsPage() {
                       </span>
                       <div className="min-w-0">
                         <p className="truncate text-sm font-bold">
-                          <bdi>{tx.title}</bdi>
+                          <BiDiSafeText text={tx.title} />
                         </p>
                         <p className="truncate text-xs text-[var(--text-secondary)]">
                           {formatShortDate(tx.date, lang)} • {t.tx[tx.type]}

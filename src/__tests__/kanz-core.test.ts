@@ -23,7 +23,14 @@ import {
   formatChartAxis,
   formatMoney,
 } from "@/lib/finance/ledger-engine";
-import { evaluateSafeMath, formatAccountCount, formatEntryCount } from "@/lib/utils";
+import {
+  evaluateSafeMath,
+  formatAccountCount,
+  formatEntryCount,
+  formatLiveMathInput,
+  getPasswordStrength,
+} from "@/lib/utils";
+import { getSmartAvatarInitial } from "@/components/ui/CategoryIcon";
 import type { Contact, Transaction, Wallet } from "@/types/kanz";
 
 describe("Kanz Zero-Knowledge AES-256-GCM Crypto Engine", () => {
@@ -104,9 +111,11 @@ describe("Kanz Zero-Knowledge AES-256-GCM Crypto Engine", () => {
     ).rejects.toThrow();
   });
 
-  it("encrypts .kanz backup files with user password without leaking any raw key", async () => {
+  it("encrypts .kanz backup files with strong user password without leaking any raw key", async () => {
     const sampleSnapshot = { owner: "علي", total: 1_810_000, currency: "IQD" };
-    const encryptedFile = await encryptBackupWithPassword(sampleSnapshot, "BackupSecret99");
+    await expect(encryptBackupWithPassword(sampleSnapshot, "short6")).rejects.toThrow();
+
+    const encryptedFile = await encryptBackupWithPassword(sampleSnapshot, "BackupSecret99!");
 
     expect(encryptedFile.version).toBe(2);
     expect("keyHint" in encryptedFile).toBe(false);
@@ -114,12 +123,12 @@ describe("Kanz Zero-Knowledge AES-256-GCM Crypto Engine", () => {
 
     const restored = await decryptBackupWithPassword<typeof sampleSnapshot>(
       encryptedFile,
-      "BackupSecret99"
+      "BackupSecret99!"
     );
     expect(restored).toEqual(sampleSnapshot);
 
     await expect(
-      decryptBackupWithPassword(encryptedFile, "WrongBackupPass")
+      decryptBackupWithPassword(encryptedFile, "WrongBackupPass123")
     ).rejects.toThrow();
   });
 });
@@ -298,5 +307,13 @@ describe("Kanz Multi-Currency Wallet & Debt Ledger Engine", () => {
     expect(formatEntryCount(2, "ar")).toBe("حركتان");
     expect(formatEntryCount(1, "en")).toBe("1 entry");
     expect(formatEntryCount(3, "en")).toBe("3 entries");
+    expect(formatLiveMathInput("1250000")).toBe("1,250,000");
+    expect(formatLiveMathInput("50000+25000")).toBe("50,000+25,000");
+    expect(getPasswordStrength("abc")).toBe(1);
+    expect(getPasswordStrength("KanzVault#2026!")).toBe(4);
+    expect(getSmartAvatarInitial("شركة النور للتجارة")).toBe("ن");
+    expect(getSmartAvatarInitial("مؤسسة دجلة")).toBe("د");
+    expect(getSmartAvatarInitial("أحمد عبد الله")).toBe("أ");
+    expect(getSmartAvatarInitial("Ali Trading")).toBe("AT");
   });
 });

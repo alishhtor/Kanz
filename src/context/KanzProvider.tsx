@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
 import {
   clearStoredLocalMasterKeys,
@@ -136,6 +137,7 @@ interface KanzContextValue {
 const KanzContext = createContext<KanzContextValue | null>(null);
 
 export function KanzProvider({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
   const [ready, setReady] = useState(false);
   const [wallets, setWallets] = useState<Wallet[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
@@ -195,19 +197,73 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
     if (s) setSettings(s);
   }, []);
 
-  // تطبيق اللغة والاتجاه وعنوان المتصفح (<title>) والثيم تلقائياً
+  // تطبيق اللغة والاتجاه وعنوان المتصفح (<title>) والمظهر (بما فيه التلقائي حسب النظام) عند كل تنقل
   useEffect(() => {
-    if (typeof document === "undefined") return;
+    if (typeof document === "undefined" || typeof window === "undefined") return;
     const html = document.documentElement;
     html.lang = settings.language;
     html.dir = settings.language === "ar" ? "rtl" : "ltr";
     document.title = t.appTitle;
-    if (settings.theme === "dark") {
-      html.classList.add("dark");
-    } else {
-      html.classList.remove("dark");
-    }
-  }, [settings.language, settings.theme, t.appTitle]);
+
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const applyTheme = () => {
+      const shouldBeDark =
+        settings.theme === "dark" || (settings.theme === "system" && mq.matches);
+      if (shouldBeDark) html.classList.add("dark");
+      else html.classList.remove("dark");
+    };
+    applyTheme();
+    mq.addEventListener("change", applyTheme);
+    return () => mq.removeEventListener("change", applyTheme);
+  }, [settings.language, settings.theme, t.appTitle, pathname]);
+
+  // القفل التلقائي عند الخمول أو مغادرة التبويب (Idle & Visibility Auto-Lock — معيار 2026)
+  useEffect(() => {
+    if (typeof document === "undefined" || typeof window === "undefined") return;
+    if (!settings.pinEnabled || !settings.pinHash || isLocked) return;
+
+    const lockNow = () => {
+      masterKeyRef.current = null;
+      setIsLocked(true);
+    };
+
+    const mins = settings.autoLockMinutes ?? 1;
+    let hiddenAt = 0;
+    let idleTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const resetIdleTimer = () => {
+      if (idleTimer) clearTimeout(idleTimer);
+      if (mins > 0) {
+        idleTimer = setTimeout(lockNow, mins * 60 * 1000);
+      }
+    };
+
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        hiddenAt = Date.now();
+        if (mins === 0) {
+          lockNow();
+        }
+      } else if (document.visibilityState === "visible" && hiddenAt > 0) {
+        const elapsedMs = Date.now() - hiddenAt;
+        if (mins === 0 || elapsedMs >= mins * 60 * 1000) {
+          lockNow();
+        }
+        hiddenAt = 0;
+      }
+    };
+
+    resetIdleTimer();
+    const events: Array<keyof WindowEventMap> = ["pointerdown", "keydown", "scroll"];
+    events.forEach((ev) => window.addEventListener(ev, resetIdleTimer, { passive: true }));
+    document.addEventListener("visibilitychange", onVisibility);
+
+    return () => {
+      if (idleTimer) clearTimeout(idleTimer);
+      events.forEach((ev) => window.removeEventListener(ev, resetIdleTimer));
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [settings.pinEnabled, settings.pinHash, settings.autoLockMinutes, isLocked]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -354,7 +410,8 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
   }, [settings.language, updateSettings]);
 
   const toggleTheme = useCallback(async () => {
-    const next: AppTheme = settings.theme === "dark" ? "light" : "dark";
+    const order: AppTheme[] = ["system", "light", "dark"];
+    const next = order[(order.indexOf(settings.theme) + 1) % order.length];
     await updateSettings({ theme: next });
   }, [settings.theme, updateSettings]);
 
@@ -821,13 +878,13 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
   // تصدير نسخة احتياطية مشفّرة بكلمة مرور بدون تضمين أي مفتاح خام في الملف!
   const exportEncryptedBackupFile = useCallback(
     async (password: string): Promise<{ ok: boolean; error?: string }> => {
-      if (password.length < 6) {
+      if (password.length < 10) {
         return {
           ok: false,
           error:
             settings.language === "ar"
-              ? "أدخل كلمة مرور من 6 أحرف على الأقل لحماية ملف النسخة"
-              : "Enter a password of at least 6 characters",
+              ? "أدخل كلمة مرور قوية من 10 أحرف على الأقل لحماية ملف النسخة"
+              : "Enter a strong password of at least 10 characters",
         };
       }
       const snapshot = await exportFullVaultSnapshot();

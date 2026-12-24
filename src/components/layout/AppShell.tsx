@@ -1,23 +1,22 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BarChart3,
+  Check,
   Cloud,
   CloudOff,
   Eye,
   EyeOff,
   Home,
-  Languages,
   LogIn,
-  Moon,
   Plus,
   RotateCcw,
+  Search,
   Settings,
   ShieldCheck,
-  Sun,
   Users,
   Wallet,
 } from "lucide-react";
@@ -27,6 +26,7 @@ import { PinLockScreen } from "@/components/security/PinLockScreen";
 import { QuickAddModal } from "@/components/modals/QuickAddModal";
 import { OnboardingFlow } from "@/components/onboarding/OnboardingFlow";
 import { CloudAuthModal } from "@/components/auth/CloudAuthModal";
+import { CommandPaletteModal } from "@/components/modals/CommandPaletteModal";
 import type { CurrencyCode, Transaction, TransactionType } from "@/types/kanz";
 
 export interface QuickAddTriggerOptions {
@@ -60,13 +60,18 @@ export function AppShell({
     authModalMode,
     openAuthModal,
     closeAuthModal,
-    toggleLanguage,
-    toggleTheme,
     togglePrivacyMode,
+    updateSettings,
+    showToast,
   } = useKanz();
 
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [quickAddOpts, setQuickAddOpts] = useState<QuickAddTriggerOptions>({ type: "expense" });
+  const [cmdOpen, setCmdOpen] = useState(false);
+
+  // نافذة مصغّرة تفاعلية لتعديل سعر الصرف من الشريط العلوي خلال ثانيتين
+  const [rateEditorOpen, setRateEditorOpen] = useState(false);
+  const [rateDraft, setRateDraft] = useState("");
 
   const openQuickAdd = (opts: QuickAddTriggerOptions = { type: "expense" }) => {
     setQuickAddOpts(opts);
@@ -76,6 +81,31 @@ export function AppShell({
   if (onOpenQuickAddRef) {
     onOpenQuickAddRef.current = openQuickAdd;
   }
+
+  // اختصارات لوحة المفاتيح لمعايير 2026: Ctrl/Cmd+K للبحث السريع، وN لإضافة حركة جديدة
+  useEffect(() => {
+    if (!ready || isLocked) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setCmdOpen((v) => !v);
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
+      if (!isTyping && !e.metaKey && !e.ctrlKey && !e.altKey && e.key.toLowerCase() === "n") {
+        e.preventDefault();
+        openQuickAdd({ type: "expense" });
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [ready, isLocked]);
 
   if (!ready) {
     return (
@@ -119,6 +149,15 @@ export function AppShell({
     return pathname === href || pathname.startsWith(`${href}/`);
   };
 
+  const handleSaveQuickRate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const num = Number(rateDraft);
+    if (!num || num <= 0) return;
+    await updateSettings({ usdToIqdRate: num });
+    setRateEditorOpen(false);
+    showToast(isAr ? "تم تحديث سعر الصرف فوراً" : "Exchange rate updated");
+  };
+
   return (
     <div className="min-h-screen bg-[var(--bg-page)] text-[var(--text-primary)]">
       {/* Desktop Sidebar */}
@@ -140,6 +179,9 @@ export function AppShell({
         >
           <Plus className="h-4.5 w-4.5" />
           <span>{t.tx.quickAddTitle}</span>
+          <kbd className="ms-auto hidden rounded-lg bg-white/15 px-1.5 py-0.5 text-[10px] font-bold xl:inline">
+            N
+          </kbd>
         </button>
 
         <nav className="flex-1 space-y-1">
@@ -204,19 +246,19 @@ export function AppShell({
 
       {/* Main Content Area */}
       <div className="flex min-h-screen flex-col lg:ps-68">
-        {/* Top Bar (44x44px touch targets everywhere + BiDi isolated exchange rate) */}
+        {/* Clean 2026 Minimal Header — اللغة والمظهر في الإعدادات فقط؛ مساحة مريحة للشعار على الهاتف */}
         <header className="no-print sticky top-0 z-20 border-b border-[var(--border-subtle)] bg-[var(--bg-page)]/85 backdrop-blur-xl">
-          <div className="mx-auto flex min-h-16 max-w-5xl items-center justify-between gap-2 px-3 sm:px-6">
-            <div className="flex min-w-0 items-center gap-2.5 lg:hidden">
-              <Link
-                href="/"
-                aria-label={t.appName}
-                className="kanz-hero-vault flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-amber-300 shadow-xs"
-              >
+          <div className="mx-auto flex min-h-16 max-w-5xl items-center justify-between gap-3 px-4 sm:px-6">
+            {/* Mobile Brand (Full name "كنز", never truncated, 44x44 touch target) */}
+            <Link
+              href="/"
+              className="flex min-h-[44px] items-center gap-2.5 lg:hidden"
+            >
+              <div className="kanz-hero-vault flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-amber-300 shadow-xs">
                 <ShieldCheck className="h-5 w-5" />
-              </Link>
-              <div className="min-w-0">
-                <div className="truncate text-sm font-bold leading-tight">{t.appName}</div>
+              </div>
+              <div>
+                <div className="text-base font-bold leading-tight">{t.appName}</div>
                 <div className="flex items-center gap-1 text-[10px] font-semibold text-[var(--text-secondary)]">
                   <span
                     className={cn(
@@ -224,7 +266,7 @@ export function AppShell({
                       cloudUser ? "bg-emerald-500" : "bg-amber-500"
                     )}
                   />
-                  <span className="truncate">
+                  <span>
                     {cloudUser
                       ? isAr
                         ? "متصل"
@@ -235,28 +277,83 @@ export function AppShell({
                   </span>
                 </div>
               </div>
-            </div>
+            </Link>
 
-            <div className="hidden items-center gap-2.5 lg:flex">
+            {/* Desktop Account Name + Interactive Exchange Rate Pill */}
+            <div className="relative hidden items-center gap-3 lg:flex">
               <span className="text-sm font-bold">{settings.ownerDisplayName}</span>
-              <span
-                dir="ltr"
-                className="tabular-nums inline-block rounded-full bg-[var(--bg-muted)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-secondary)] [unicode-bidi:isolate]"
+              <button
+                type="button"
+                onClick={() => {
+                  setRateDraft(String(settings.usdToIqdRate));
+                  setRateEditorOpen((v) => !v);
+                }}
+                aria-label={t.settings.usdRate}
+                title={isAr ? "اضغط لتعديل سعر الصرف سريعاً" : "Click to update exchange rate"}
+                className="min-h-[36px] rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-1 text-xs font-bold text-[var(--text-secondary)] transition hover:border-emerald-500/40 hover:text-[var(--text-primary)]"
               >
-                1 USD = {settings.usdToIqdRate.toLocaleString("en-US")} IQD
-              </span>
+                <span dir="ltr" className="tabular-nums inline-block [unicode-bidi:isolate]">
+                  1 USD = {settings.usdToIqdRate.toLocaleString("en-US")} IQD
+                </span>
+              </button>
+
+              {rateEditorOpen && (
+                <form
+                  onSubmit={handleSaveQuickRate}
+                  className="kanz-card animate-kanz-fade absolute start-0 top-12 z-40 flex items-center gap-2 rounded-2xl p-2.5"
+                >
+                  <label htmlFor="quick-rate-input" className="text-[11px] font-bold text-[var(--text-secondary)]">
+                    1 USD =
+                  </label>
+                  <input
+                    id="quick-rate-input"
+                    type="number"
+                    step="any"
+                    dir="ltr"
+                    autoFocus
+                    value={rateDraft}
+                    onChange={(e) => setRateDraft(e.target.value)}
+                    className="tabular-nums h-9 w-24 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-2.5 text-xs font-bold outline-none focus:border-emerald-500"
+                  />
+                  <span className="text-[11px] font-bold text-[var(--text-secondary)]">IQD</span>
+                  <button
+                    type="submit"
+                    aria-label={t.common.save}
+                    className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600 text-white hover:bg-emerald-700"
+                  >
+                    <Check className="h-4 w-4" />
+                  </button>
+                </form>
+              )}
             </div>
 
-            <div className="flex shrink-0 items-center gap-1.5">
-              {/* زر تسجيل دخول ظاهر وواضح على الهاتف والحاسوب */}
+            {/* Right/End Minimal Actions */}
+            <div className="flex shrink-0 items-center gap-2">
+              {/* Quick Search Trigger (Cmd+K) on Desktop */}
+              <button
+                type="button"
+                onClick={() => setCmdOpen(true)}
+                aria-label={t.common.search}
+                className="hidden h-11 items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-xs font-semibold text-[var(--text-secondary)] transition hover:bg-[var(--bg-muted)] lg:inline-flex"
+              >
+                <Search className="h-4 w-4" />
+                <span>{t.common.search}</span>
+                <kbd
+                  dir="ltr"
+                  className="rounded-md bg-[var(--bg-muted)] px-1.5 py-0.5 text-[10px] font-bold"
+                >
+                  ⌘K
+                </kbd>
+              </button>
+
               {!cloudUser && (
                 <button
                   type="button"
                   onClick={() => openAuthModal("login")}
-                  className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-emerald-600/12 px-3 text-xs font-bold text-emerald-700 transition hover:bg-emerald-600/20 dark:text-emerald-300"
+                  className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-emerald-600/12 px-3.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-600/20 dark:text-emerald-300"
                 >
                   <LogIn className="h-4 w-4" />
-                  <span>{isAr ? "دخول" : "Sign In"}</span>
+                  <span>{isAr ? "تسجيل الدخول" : "Sign In"}</span>
                 </button>
               )}
 
@@ -272,31 +369,6 @@ export function AppShell({
                 )}
               >
                 {settings.privacyMode ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => void toggleLanguage()}
-                aria-label={isAr ? "Switch to English" : "التبديل للعربية"}
-                title={t.settings.language}
-                className="flex h-11 items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-xs font-bold transition hover:bg-[var(--bg-muted)]"
-              >
-                <Languages className="h-3.5 w-3.5" />
-                <span>{isAr ? "EN" : "عربي"}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => void toggleTheme()}
-                aria-label={t.settings.theme}
-                title={t.settings.theme}
-                className="flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] transition hover:bg-[var(--bg-muted)]"
-              >
-                {settings.theme === "dark" ? (
-                  <Sun className="h-4 w-4 text-amber-400" />
-                ) : (
-                  <Moon className="h-4 w-4 text-slate-600" />
-                )}
               </button>
 
               <Link
@@ -315,13 +387,13 @@ export function AppShell({
           </div>
         </header>
 
-        {/* Page Content — مسافة سفلية كافية فوق الشريط العائم على الشاشات <1024px */}
+        {/* Page Content */}
         <main className="animate-kanz-fade mx-auto w-full max-w-5xl flex-1 px-4 pb-[calc(116px+env(safe-area-inset-bottom))] pt-5 sm:px-6 lg:pb-12">
           {children}
         </main>
       </div>
 
-      {/* Floating Glass Mobile Bottom Navigation (z-30 — أسفل دائماً من النوافذ المنبثقة z-60) */}
+      {/* Floating Glass Mobile Bottom Navigation */}
       <nav
         aria-label={isAr ? "التنقل الرئيسي" : "Main navigation"}
         className="no-print fixed inset-x-3 bottom-3 z-30 mx-auto max-w-md rounded-[1.75rem] border border-[var(--border-subtle)] bg-[var(--bg-card)]/92 px-2 py-1.5 shadow-2xl shadow-black/15 backdrop-blur-xl lg:hidden"
@@ -380,21 +452,26 @@ export function AppShell({
         </div>
       </nav>
 
-      {/* Quick Add / Edit Bottom Sheet (z-60) */}
+      {/* Portal Modals (z-60 in document.body) */}
       <QuickAddModal
         open={quickAddOpen}
         options={quickAddOpts}
         onClose={() => setQuickAddOpen(false)}
       />
 
-      {/* Global Cloud Auth Modal (z-60) */}
       <CloudAuthModal
         open={authModalOpen}
         initialMode={authModalMode}
         onClose={closeAuthModal}
       />
 
-      {/* Toast + Undo Snackbar (فوق الشريط السفلي بدون تداخل) */}
+      <CommandPaletteModal
+        open={cmdOpen}
+        onClose={() => setCmdOpen(false)}
+        onQuickAdd={openQuickAdd}
+      />
+
+      {/* Toast + Undo Snackbar */}
       {toast && (
         <div className="no-print pointer-events-none fixed inset-x-4 bottom-28 z-[70] flex justify-center lg:bottom-6">
           <div

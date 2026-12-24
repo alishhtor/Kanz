@@ -43,6 +43,46 @@ export function CategoryIcon({
   return <Icon className={className} aria-hidden="true" />;
 }
 
+const ARABIC_PREFIXES = new Set([
+  "شركة",
+  "مؤسسة",
+  "مكتب",
+  "محل",
+  "مصنع",
+  "مجموعة",
+  "متجر",
+  "معرض",
+  "دار",
+]);
+
+/**
+ * استخراج رمز ذكي للأفاتار بدون تشويه الأحرف العربية المتصلة (لا يعرض "شا" أو "مد" أو "أع")
+ * - للأسماء العربية: حرف واحد واضح من الكلمة الجوهرية (مثلاً "ن" لشركة النور، "د" لمؤسسة دجلة، "أ" لأحمد)
+ * - للأسماء اللاتينية: حرفان واضحان (مثل AT)
+ */
+export function getSmartAvatarInitial(name: string): string {
+  const cleaned = name.trim();
+  if (!cleaned) return "؟";
+  const isArabic = /[\u0600-\u06FF]/.test(cleaned);
+  const words = cleaned.split(/\s+/).filter(Boolean);
+
+  if (isArabic) {
+    const meaningful =
+      words.find((w) => !ARABIC_PREFIXES.has(w)) || words[0];
+    const withoutAl =
+      meaningful.startsWith("ال") && meaningful.length > 2
+        ? meaningful.slice(2)
+        : meaningful;
+    return withoutAl[0] || meaningful[0] || "؟";
+  }
+
+  return words
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join("")
+    .toUpperCase();
+}
+
 export function ContactAvatar({
   name,
   kind,
@@ -59,32 +99,21 @@ export function ContactAvatar({
 
   const dims =
     size === "sm"
-      ? "h-10 w-10 text-xs rounded-xl"
+      ? "h-10 w-10 text-sm rounded-xl"
       : size === "lg"
-        ? "h-14 w-14 text-lg rounded-2xl"
-        : "h-11 w-11 text-sm rounded-2xl";
-
-  const initials = name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((p) => p[0])
-    .join("")
-    .toUpperCase();
+        ? "h-14 w-14 text-xl rounded-2xl"
+        : "h-11 w-11 text-base rounded-2xl";
 
   return (
     <div
       aria-hidden="true"
       className={`flex shrink-0 items-center justify-center bg-gradient-to-br font-bold shadow-xs ${palette} ${dims}`}
     >
-      {initials || "؟"}
+      {getSmartAvatarInitial(name)}
     </div>
   );
 }
 
-/**
- * شارة عملة واضحة ومتسقة على جميع الأنظمة (بدلاً من إيموجي الأعلام التي تظهر كأحرف رمادية على Windows)
- */
 export function CurrencyBadge({ code }: { code: CurrencyCode }) {
   const meta = CURRENCIES[code] || CURRENCIES.IQD;
   return (
@@ -99,5 +128,25 @@ export function CurrencyBadge({ code }: { code: CurrencyCode }) {
       />
       <span>{meta.code}</span>
     </span>
+  );
+}
+
+/**
+ * عزل رموز الفواتير والأرقام المختلطة مثل (#108) داخل الجمل العربية لمنع انقلاب اتجاهها (BiDi)
+ */
+export function BiDiSafeText({ text }: { text: string }) {
+  const parts = text.split(/(#[A-Za-z0-9-]+|\+\d{6,})/g);
+  return (
+    <>
+      {parts.map((part, idx) =>
+        /^(#[A-Za-z0-9-]+|\+\d{6,})$/.test(part) ? (
+          <span key={idx} dir="ltr" className="tabular-nums inline-block [unicode-bidi:isolate]">
+            {part}
+          </span>
+        ) : (
+          <React.Fragment key={idx}>{part}</React.Fragment>
+        )
+      )}
+    </>
   );
 }

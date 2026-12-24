@@ -21,8 +21,8 @@ import { AppShell } from "@/components/layout/AppShell";
 import { useKanz } from "@/context/KanzProvider";
 import { ModalDialog } from "@/components/ui/ModalDialog";
 import { ConfirmSheet } from "@/components/ui/ConfirmSheet";
-import { ALL_CURRENCY_CODES, CURRENCIES, type CurrencyCode } from "@/types/kanz";
-import { cn, formatDateTime } from "@/lib/utils";
+import { ALL_CURRENCY_CODES, CURRENCIES, type AppTheme, type AutoLockMinutes, type CurrencyCode } from "@/types/kanz";
+import { cn, formatDateTime, getPasswordStrength } from "@/lib/utils";
 
 export default function SettingsPage() {
   const {
@@ -32,8 +32,6 @@ export default function SettingsPage() {
     syncStatus,
     openAuthModal,
     updateSettings,
-    toggleLanguage,
-    toggleTheme,
     togglePrivacyMode,
     enablePinLock,
     disablePinLock,
@@ -109,9 +107,11 @@ export default function SettingsPage() {
   const handleExportSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setExportErr(null);
-    if (exportPass.length < 6) {
+    if (exportPass.length < 10) {
       setExportErr(
-        isAr ? "أدخل كلمة مرور من 6 أحرف على الأقل" : "Enter at least 6 characters"
+        isAr
+          ? "أدخل كلمة مرور قوية من 10 أحرف على الأقل"
+          : "Enter a strong password of at least 10 characters"
       );
       return;
     }
@@ -128,6 +128,12 @@ export default function SettingsPage() {
     setExportPassConfirm("");
     setExportModalOpen(false);
   };
+
+  const exportStrength = getPasswordStrength(exportPass);
+  const strengthLabels = isAr
+    ? ["", "ضعيفة", "متوسطة", "جيدة", "قوية جداً"]
+    : ["", "Weak", "Fair", "Good", "Strong"];
+  const strengthColors = ["", "bg-rose-500", "bg-amber-500", "bg-emerald-500", "bg-emerald-600"];
 
   const handleImportSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -357,30 +363,66 @@ export default function SettingsPage() {
           </form>
         </section>
 
-        {/* Appearance & Language */}
+        {/* Appearance & Language (مع خيار المظهر التلقائي حسب النظام 2026) */}
         <section className="kanz-card rounded-3xl p-5">
           <h2 className="mb-4 text-base font-bold">{t.settings.appearanceSection}</h2>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <button
-              type="button"
-              onClick={() => void toggleLanguage()}
-              className="flex min-h-[52px] items-center justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/50 px-4 py-3 text-sm font-bold hover:bg-[var(--bg-muted)]"
-            >
-              <span>{t.settings.language}</span>
-              <span className="rounded-xl bg-emerald-600/12 px-3 py-1 text-xs text-emerald-700 dark:text-emerald-300">
-                {isAr ? "العربية" : "English"}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => void toggleTheme()}
-              className="flex min-h-[52px] items-center justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/50 px-4 py-3 text-sm font-bold hover:bg-[var(--bg-muted)]"
-            >
-              <span>{t.settings.theme}</span>
-              <span className="rounded-xl bg-emerald-600/12 px-3 py-1 text-xs text-emerald-700 dark:text-emerald-300">
-                {settings.theme === "dark" ? t.settings.dark : t.settings.light}
-              </span>
-            </button>
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-sm font-bold">{t.settings.language}</span>
+              <div className="inline-flex rounded-2xl bg-[var(--bg-muted)] p-1">
+                <button
+                  type="button"
+                  onClick={() => void updateSettings({ language: "ar" })}
+                  className={cn(
+                    "min-h-[40px] rounded-xl px-4 py-1.5 text-xs font-bold transition",
+                    settings.language === "ar"
+                      ? "bg-[var(--bg-card)] text-emerald-600 shadow-xs dark:text-emerald-400"
+                      : "text-[var(--text-secondary)]"
+                  )}
+                >
+                  العربية
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void updateSettings({ language: "en" })}
+                  className={cn(
+                    "min-h-[40px] rounded-xl px-4 py-1.5 text-xs font-bold transition",
+                    settings.language === "en"
+                      ? "bg-[var(--bg-card)] text-emerald-600 shadow-xs dark:text-emerald-400"
+                      : "text-[var(--text-secondary)]"
+                  )}
+                >
+                  English
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-4">
+              <span className="text-sm font-bold">{t.settings.theme}</span>
+              <div className="inline-flex rounded-2xl bg-[var(--bg-muted)] p-1">
+                {(
+                  [
+                    { id: "system", label: isAr ? "تلقائي (الجهاز)" : "System" },
+                    { id: "light", label: t.settings.light },
+                    { id: "dark", label: t.settings.dark },
+                  ] as Array<{ id: AppTheme; label: string }>
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => void updateSettings({ theme: opt.id })}
+                    className={cn(
+                      "min-h-[40px] rounded-xl px-3.5 py-1.5 text-xs font-bold transition",
+                      settings.theme === opt.id
+                        ? "bg-[var(--bg-card)] text-emerald-600 shadow-xs dark:text-emerald-400"
+                        : "text-[var(--text-secondary)]"
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
         </section>
 
@@ -416,24 +458,48 @@ export default function SettingsPage() {
             </button>
 
             {settings.pinEnabled ? (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/25 bg-emerald-500/8 p-4">
-                <div className="flex items-center gap-2">
-                  <Lock className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                  <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
-                    {isAr ? "قفل التطبيق مفعّل" : "App PIN Lock Enabled"}
-                  </span>
+              <div className="space-y-3 rounded-2xl border border-emerald-500/25 bg-emerald-500/8 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <Lock className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                    <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                      {isAr ? "قفل التطبيق مفعّل" : "App PIN Lock Enabled"}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCurrentPinInput("");
+                      setDisablePinError(null);
+                      setDisablePinModalOpen(true);
+                    }}
+                    className="min-h-[44px] rounded-xl bg-rose-500/15 px-4 py-2 text-xs font-bold text-rose-600 hover:bg-rose-500/25"
+                  >
+                    {t.settings.disablePin}
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCurrentPinInput("");
-                    setDisablePinError(null);
-                    setDisablePinModalOpen(true);
-                  }}
-                  className="min-h-[44px] rounded-xl bg-rose-500/15 px-4 py-2 text-xs font-bold text-rose-600 hover:bg-rose-500/25"
-                >
-                  {t.settings.disablePin}
-                </button>
+
+                {/* إعداد القفل التلقائي عند الخمول أو مغادرة التبويب */}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-emerald-500/15 pt-3">
+                  <label htmlFor="autolock-select" className="text-xs font-semibold text-[var(--text-secondary)]">
+                    {isAr ? "القفل التلقائي عند الخمول" : "Auto-Lock Timeout"}
+                  </label>
+                  <select
+                    id="autolock-select"
+                    value={String(settings.autoLockMinutes ?? 1)}
+                    onChange={(e) =>
+                      void updateSettings({
+                        autoLockMinutes: Number(e.target.value) as AutoLockMinutes,
+                      })
+                    }
+                    className="min-h-[40px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-1.5 text-xs font-bold outline-none"
+                  >
+                    <option value="0">{isAr ? "فوراً عند مغادرة التبويب" : "Immediately on tab leave"}</option>
+                    <option value="1">{isAr ? "بعد دقيقة واحدة" : "After 1 minute"}</option>
+                    <option value="5">{isAr ? "بعد 5 دقائق" : "After 5 minutes"}</option>
+                    <option value="15">{isAr ? "بعد 15 دقيقة" : "After 15 minutes"}</option>
+                  </select>
+                </div>
               </div>
             ) : (
               <form onSubmit={handleEnablePin} className="space-y-2">
@@ -585,19 +651,39 @@ export default function SettingsPage() {
               autoComplete="new-password"
               dir="ltr"
               required
-              minLength={6}
+              minLength={10}
               aria-label={isAr ? "كلمة مرور النسخة الاحتياطية" : "Backup password"}
               value={exportPass}
               onChange={(e) => setExportPass(e.target.value)}
-              placeholder={isAr ? "كلمة مرور النسخة (6 أحرف+)" : "Backup password (6+ chars)"}
+              placeholder={isAr ? "كلمة مرور قوية (10 أحرف فأكثر)" : "Strong password (10+ chars)"}
               className="min-h-[44px] w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 text-sm outline-none focus:border-emerald-500"
             />
+            {exportPass.length > 0 && (
+              <div className="space-y-1">
+                <div className="grid grid-cols-4 gap-1.5">
+                  {[1, 2, 3, 4].map((level) => (
+                    <span
+                      key={level}
+                      className={cn(
+                        "h-1.5 rounded-full transition-all",
+                        exportStrength >= level
+                          ? strengthColors[exportStrength]
+                          : "bg-[var(--border-subtle)]"
+                      )}
+                    />
+                  ))}
+                </div>
+                <p className="text-[11px] font-semibold text-[var(--text-secondary)]">
+                  {isAr ? "قوة كلمة المرور:" : "Strength:"} {strengthLabels[exportStrength]}
+                </p>
+              </div>
+            )}
             <input
               type="password"
               autoComplete="new-password"
               dir="ltr"
               required
-              minLength={6}
+              minLength={10}
               aria-label={isAr ? "تأكيد كلمة المرور" : "Confirm password"}
               value={exportPassConfirm}
               onChange={(e) => setExportPassConfirm(e.target.value)}

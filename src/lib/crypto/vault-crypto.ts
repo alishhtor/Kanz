@@ -330,8 +330,8 @@ export async function encryptBackupWithPassword<T>(
   iterations: number;
   payload: EncryptedPayload;
 }> {
-  if (password.length < 6) {
-    throw new Error("Backup password must be at least 6 characters.");
+  if (password.length < 10) {
+    throw new Error("Backup password must be at least 10 characters.");
   }
   const iterations = 250_000;
   const saltBytes = getRandomValues(new Uint8Array(16));

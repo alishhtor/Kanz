@@ -94,6 +94,20 @@ body {
   animation: kanzSheetUp 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* احترام تفضيل تقليل الحركة لمعايير الوصول 2026 */
+@media (prefers-reduced-motion: reduce) {
+  .animate-kanz-fade,
+  .animate-kanz-sheet,
+  .animate-pulse,
+  .animate-spin {
+    animation: none !important;
+    transition: none !important;
+  }
+  * {
+    scroll-behavior: auto !important;
+  }
+}
+
 /* إخفاء شريط التمرير مع الحفاظ على السحب السلس */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
