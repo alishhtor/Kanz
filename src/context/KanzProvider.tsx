@@ -11,7 +11,9 @@ import {
   getOrCreateLocalMasterKey,
   hashPin,
   saveLocalMasterKey,
+  unwrapMasterKeyWithPassword,
   verifyPin,
+  wrapMasterKeyWithPassword,
 } from "@/lib/crypto/vault-crypto";
 import {
   createDefaultSettings,
@@ -19,6 +21,8 @@ import {
   ensureSeedData,
   exportFullVaultSnapshot,
   importFullVaultSnapshot,
+  resetToCleanVault,
+  seedDemoVaultData,
 } from "@/lib/db/local-db";
 import { buildSharedLedgerPayload } from "@/lib/finance/ledger-engine";
 import { getTranslations, type TranslationDict } from "@/lib/i18n/translations";
@@ -28,6 +32,7 @@ import {
   syncMasterKeyWithGoogleDrive,
 } from "@/lib/sync/google-drive";
 import {
+  fetchWrappedMasterKey,
   getCurrentCloudSession,
   getSupabaseClient,
   isSupabaseConfigured,
@@ -35,8 +40,11 @@ import {
   pullEncryptedVaultFromCloud,
   pushEncryptedVaultToCloud,
   revokeSharedLedgerToken,
+  saveWrappedMasterKey,
+  signInWithEmailPassword,
   signInWithGoogle,
   signOutFromSupabase,
+  signUpWithEmailPassword,
 } from "@/lib/sync/supabase-sync";
 import { createId } from "@/lib/utils";
 import type {
@@ -56,6 +64,12 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
+interface ToastState {
+  message: string;
+  undoLabel?: string;
+  onUndo?: () => void;
+}
+
 interface KanzContextValue {
   ready: boolean;
   wallets: Wallet[];
@@ -71,8 +85,8 @@ interface KanzContextValue {
   cloudUser: User | null;
   googleDriveToken: string | null;
   syncStatus: "idle" | "syncing" | "synced" | "error";
-  toastMessage: string | null;
-  showToast: (msg: string) => void;
+  toast: ToastState | null;
+  showToast: (msg: string, undo?: { label: string; onUndo: () => void }) => void;
   // PWA
   canInstallPwa: boolean;
   isIosSafari: boolean;
@@ -84,6 +98,8 @@ interface KanzContextValue {
   toggleTheme: () => Promise<void>;
   togglePrivacyMode: () => Promise<void>;
   setPinLock: (pin: string | null) => Promise<void>;
+  loadDemoData: () => Promise<void>;
+  clearDemoData: () => Promise<void>;
   // Entities
   saveWallet: (wallet: Omit<Wallet, "id" | "createdAt" | "updatedAt"> & { id?: string }) => Promise<Wallet>;
   deleteWallet: (id: string) => Promise<void>;
@@ -105,9 +121,12 @@ interface KanzContextValue {
   enableOrRefreshContactShare: (contactId: string, options?: { rotate?: boolean; includeNotes?: boolean }) => Promise<string | null>;
   pauseContactShare: (contactId: string) => Promise<void>;
   getContactShareUrl: (contact: Contact) => string | null;
-  // Cloud & Backup
+  // Zero-Config Cloud Auth & Backup
+  registerWithEmail: (email: string, password: string, displayName?: string) => Promise<{ ok: boolean; needsConfirmation?: boolean; error?: string }>;
+  loginWithEmail: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  syncCloudNow: () => Promise<void>;
   loginWithGoogle: () => Promise<void>;
-  logoutGoogle: () => Promise<void>;
+  logoutCloud: () => Promise<void>;
   backupToGoogleDriveNow: () => Promise<void>;
   restoreFromGoogleDriveNow: () => Promise<void>;
   exportEncryptedBackupFile: () => Promise<void>;
@@ -129,7 +148,7 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
   const [cloudUser, setCloudUser] = useState<User | null>(null);
   const [googleDriveToken, setGoogleDriveToken] = useState<string | null>(null);
   const [syncStatus, setSyncStatus] = useState<"idle" | "syncing" | "synced" | "error">("idle");
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
 
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isIosSafari, setIsIosSafari] = useState(false);
@@ -141,11 +160,14 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
   const cloudConfigured = isSupabaseConfigured();
   const t = useMemo(() => getTranslations(settings.language), [settings.language]);
 
-  const showToast = useCallback((msg: string) => {
-    setToastMessage(msg);
-    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = setTimeout(() => setToastMessage(null), 3200);
-  }, []);
+  const showToast = useCallback(
+    (message: string, undo?: { label: string; onUndo: () => void }) => {
+      setToast({ message, undoLabel: undo?.label, onUndo: undo?.onUndo });
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = setTimeout(() => setToast(null), undo ? 5200 : 3200);
+    },
+    []
+  );
 
   const refreshAll = useCallback(async () => {
     const [w, c, tx, cat, b, s] = await Promise.all([
@@ -164,7 +186,6 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
     if (s) setSettings(s);
   }, []);
 
-  // تطبيق اللغة والاتجاه (RTL/LTR) والوضع الليلي والنهاري على عنصر HTML
   useEffect(() => {
     if (typeof document === "undefined") return;
     const html = document.documentElement;
@@ -177,7 +198,6 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
     }
   }, [settings.language, settings.theme]);
 
-  // تسجيل Service Worker ومستمع تثبيت PWA
   useEffect(() => {
     if (typeof window === "undefined") return;
 
@@ -200,7 +220,6 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("beforeinstallprompt", onBeforeInstall);
   }, []);
 
-  // تهيئة قاعدة البيانات المحلية، مفتاح التشفير، وجلسة السحابة
   useEffect(() => {
     let active = true;
     async function init() {
@@ -217,7 +236,6 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
         setReady(true);
       }
 
-      // فحص جلسة Supabase / Google OAuth إن وُجدت
       if (isSupabaseConfigured()) {
         const { user, googleProviderToken } = await getCurrentCloudSession();
         if (!active) return;
@@ -232,8 +250,6 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
             );
             masterKeyRef.current = key;
             await saveLocalMasterKey(key);
-
-            // إذا كان الجهاز جديداً والمفتاح جاء من Drive، نسترجع السحابة تلقائياً
             if (source === "drive") {
               const localTxCount = await db.transactions.count();
               if (localTxCount === 0) {
@@ -267,7 +283,6 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
     };
   }, [refreshAll]);
 
-  // مزامنة تلقائية مؤجلة (Debounced) إلى Supabase وGoogle Drive بعد كل تعديل
   const scheduleCloudBackup = useCallback(() => {
     if (backupTimerRef.current) clearTimeout(backupTimerRef.current);
     backupTimerRef.current = setTimeout(async () => {
@@ -276,8 +291,11 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
       setSyncStatus("syncing");
       try {
         const snapshot = await exportFullVaultSnapshot();
+        const now = new Date().toISOString();
         if (cloudUser) {
           await pushEncryptedVaultToCloud(cloudUser.id, masterKeyRef.current, snapshot);
+          await db.settings.update("main", { lastCloudSyncAt: now });
+          setSettings((prev) => ({ ...prev, lastCloudSyncAt: now }));
         }
         if (googleDriveToken && snapshot.settings.autoDriveBackup) {
           const res = await backupEncryptedVaultToDrive(
@@ -293,10 +311,9 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
         console.warn("Background sync error:", err);
         setSyncStatus("error");
       }
-    }, 2200);
+    }, 1800);
   }, [cloudUser, googleDriveToken]);
 
-  // إعادة نشر كشف الحساب المشفّر للعميل فوراً عند أي حركة تخصه
   const syncContactSharedLedgerIfActive = useCallback(
     async (contactId: string) => {
       const contact = await db.contacts.get(contactId);
@@ -317,8 +334,7 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
         payload,
         userId: cloudUser?.id,
       });
-      const now = new Date().toISOString();
-      await db.contacts.update(contactId, { shareUpdatedAt: now });
+      await db.contacts.update(contactId, { shareUpdatedAt: new Date().toISOString() });
     },
     [cloudUser]
   );
@@ -378,6 +394,26 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
     },
     [settings.pinHash, settings.pinSalt]
   );
+
+  const loadDemoData = useCallback(async () => {
+    await seedDemoVaultData();
+    await refreshAll();
+    showToast(
+      settings.language === "ar"
+        ? "تم تحميل بيانات تجريبية واقعية للاستكشاف"
+        : "Realistic demo data loaded"
+    );
+  }, [refreshAll, settings.language, showToast]);
+
+  const clearDemoData = useCallback(async () => {
+    await resetToCleanVault();
+    await refreshAll();
+    showToast(
+      settings.language === "ar"
+        ? "تم تنظيف الخزنة — أنت جاهز لبياناتك الحقيقية"
+        : "Vault cleared — ready for your real data"
+    );
+  }, [refreshAll, settings.language, showToast]);
 
   const saveWallet = useCallback(
     async (input: Omit<Wallet, "id" | "createdAt" | "updatedAt"> & { id?: string }) => {
@@ -470,17 +506,32 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
     [refreshAll, scheduleCloudBackup, syncContactSharedLedgerIfActive]
   );
 
+  // حذف سلس مع إمكانية التراجع الفوري (Undo Snackbar) بدون نوافذ متصفح مزعجة
   const deleteTransaction = useCallback(
     async (id: string) => {
       const existing = await db.transactions.get(id);
+      if (!existing) return;
       await db.transactions.delete(id);
-      if (existing?.contactId) {
+      if (existing.contactId) {
         await syncContactSharedLedgerIfActive(existing.contactId);
       }
       await refreshAll();
       scheduleCloudBackup();
+      showToast(settings.language === "ar" ? "تم حذف الحركة" : "Transaction deleted", {
+        label: settings.language === "ar" ? "تراجع" : "Undo",
+        onUndo: () => {
+          void (async () => {
+            await db.transactions.put(existing);
+            if (existing.contactId) {
+              await syncContactSharedLedgerIfActive(existing.contactId);
+            }
+            await refreshAll();
+            scheduleCloudBackup();
+          })();
+        },
+      });
     },
-    [refreshAll, scheduleCloudBackup, syncContactSharedLedgerIfActive]
+    [refreshAll, scheduleCloudBackup, settings.language, showToast, syncContactSharedLedgerIfActive]
   );
 
   const saveBudget = useCallback(
@@ -513,7 +564,7 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
     const origin =
       typeof window !== "undefined"
         ? window.location.origin
-        : process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+        : process.env.NEXT_PUBLIC_APP_URL || "https://kanz-opal.vercel.app";
     return `${origin}/s/${contact.shareToken}#k=${contact.shareKeyBase64Url}`;
   }, []);
 
@@ -590,32 +641,130 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
     [refreshAll, scheduleCloudBackup]
   );
 
+  // ============================================================================
+  // تسجيل الدخول السحابي الفوري والمشفر (Zero-Config Email + Password E2EE)
+  // ============================================================================
+
+  const registerWithEmail = useCallback(
+    async (email: string, password: string, displayName?: string) => {
+      const res = await signUpWithEmailPassword(email, password, displayName);
+      if (res.error) return { ok: false, error: res.error };
+
+      if (res.user && !res.needsEmailConfirmation && masterKeyRef.current) {
+        setCloudUser(res.user);
+        setSyncStatus("syncing");
+        try {
+          const wrapped = await wrapMasterKeyWithPassword(masterKeyRef.current, password);
+          await saveWrappedMasterKey(res.user.id, wrapped);
+          if (displayName) {
+            await db.settings.update("main", { ownerDisplayName: displayName, onboardingCompleted: true });
+          }
+          const snapshot = await exportFullVaultSnapshot();
+          await pushEncryptedVaultToCloud(res.user.id, masterKeyRef.current, snapshot);
+          await db.settings.update("main", { lastCloudSyncAt: new Date().toISOString() });
+          await refreshAll();
+          setSyncStatus("synced");
+        } catch (err) {
+          console.warn("Initial cloud vault push:", err);
+          setSyncStatus("error");
+        }
+      }
+      return { ok: true, needsConfirmation: res.needsEmailConfirmation };
+    },
+    [refreshAll]
+  );
+
+  const loginWithEmail = useCallback(
+    async (email: string, password: string) => {
+      const res = await signInWithEmailPassword(email, password);
+      if (res.error || !res.user) {
+        return { ok: false, error: res.error || "Login failed" };
+      }
+      setCloudUser(res.user);
+      setSyncStatus("syncing");
+      try {
+        const bundle = await fetchWrappedMasterKey(res.user.id);
+        if (bundle) {
+          const unwrappedKey = await unwrapMasterKeyWithPassword(bundle, password);
+          masterKeyRef.current = unwrappedKey;
+          await saveLocalMasterKey(unwrappedKey);
+          const cloudSnap = await pullEncryptedVaultFromCloud(res.user.id, unwrappedKey);
+          if (cloudSnap) {
+            await importFullVaultSnapshot({
+              ...cloudSnap,
+              settings: { ...cloudSnap.settings, onboardingCompleted: true },
+            });
+            await refreshAll();
+          }
+        } else if (masterKeyRef.current) {
+          // أول دخول لهذا الحساب بعد تأكيد البريد -> نغلف المفتاح ونرفع الخزنة
+          const wrapped = await wrapMasterKeyWithPassword(masterKeyRef.current, password);
+          await saveWrappedMasterKey(res.user.id, wrapped);
+          const snapshot = await exportFullVaultSnapshot();
+          await pushEncryptedVaultToCloud(res.user.id, masterKeyRef.current, snapshot);
+        }
+        await db.settings.update("main", {
+          lastCloudSyncAt: new Date().toISOString(),
+          onboardingCompleted: true,
+        });
+        await refreshAll();
+        setSyncStatus("synced");
+        return { ok: true };
+      } catch (err) {
+        console.warn("Vault unlock error:", err);
+        setSyncStatus("error");
+        return {
+          ok: false,
+          error:
+            settings.language === "ar"
+              ? "تم تسجيل الدخول لكن تعذر فك تشفير الخزنة بكلمة المرور هذه"
+              : "Signed in, but could not decrypt vault with this password",
+        };
+      }
+    },
+    [refreshAll, settings.language]
+  );
+
+  const syncCloudNow = useCallback(async () => {
+    if (!cloudUser || !masterKeyRef.current) return;
+    setSyncStatus("syncing");
+    try {
+      const snapshot = await exportFullVaultSnapshot();
+      await pushEncryptedVaultToCloud(cloudUser.id, masterKeyRef.current, snapshot);
+      const now = new Date().toISOString();
+      await updateSettings({ lastCloudSyncAt: now });
+      setSyncStatus("synced");
+      showToast(
+        settings.language === "ar"
+          ? "تمت مزامنة خزنتك المشفّرة سحابياً بنجاح"
+          : "Encrypted vault synced to cloud"
+      );
+    } catch {
+      setSyncStatus("error");
+      showToast(settings.language === "ar" ? "تعذرت المزامنة حالياً" : "Sync failed");
+    }
+  }, [cloudUser, settings.language, showToast, updateSettings]);
+
   const loginWithGoogle = useCallback(async () => {
     const res = await signInWithGoogle();
     if (res.error) {
-      showToast(
-        res.error === "SUPABASE_NOT_CONFIGURED"
-          ? settings.language === "ar"
-            ? "أضف مفاتيح Supabase في ملف البيئة أولاً (راجع SETUP.md)"
-            : "Configure Supabase env keys first (see SETUP.md)"
-          : res.error
-      );
+      showToast(res.error);
     }
-  }, [settings.language, showToast]);
+  }, [showToast]);
 
-  const logoutGoogle = useCallback(async () => {
+  const logoutCloud = useCallback(async () => {
     await signOutFromSupabase();
     setCloudUser(null);
     setGoogleDriveToken(null);
-    showToast(settings.language === "ar" ? "تم تسجيل الخروج" : "Signed out");
+    showToast(settings.language === "ar" ? "تم تسجيل الخروج بنجاح" : "Signed out");
   }, [settings.language, showToast]);
 
   const backupToGoogleDriveNow = useCallback(async () => {
     if (!googleDriveToken || !masterKeyRef.current) {
       showToast(
         settings.language === "ar"
-          ? "سجّل الدخول بحساب جوجل أولاً لتفعيل النسخ الاحتياطي على Drive"
-          : "Sign in with Google first to enable Google Drive backups"
+          ? "سجّل الدخول بجوجل أولاً للنسخ على Drive أو استخدم التصدير المشفر .kanz"
+          : "Sign in with Google first or export an encrypted .kanz file"
       );
       return;
     }
@@ -636,23 +785,11 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
       );
     } catch {
       setSyncStatus("error");
-      showToast(
-        settings.language === "ar"
-          ? "تعذر الاتصال بـ Google Drive، أعد تسجيل الدخول بجوجل"
-          : "Google Drive backup failed; please sign in again"
-      );
     }
   }, [googleDriveToken, settings.language, showToast, updateSettings]);
 
   const restoreFromGoogleDriveNow = useCallback(async () => {
-    if (!googleDriveToken || !masterKeyRef.current) {
-      showToast(
-        settings.language === "ar"
-          ? "سجّل الدخول بحساب جوجل أولاً للاسترجاع من Drive"
-          : "Sign in with Google first to restore from Drive"
-      );
-      return;
-    }
+    if (!googleDriveToken || !masterKeyRef.current) return;
     setSyncStatus("syncing");
     try {
       const { key } = await syncMasterKeyWithGoogleDrive(googleDriveToken, masterKeyRef.current);
@@ -660,31 +797,16 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
       await saveLocalMasterKey(key);
       const restored = await restoreEncryptedVaultFromDrive(googleDriveToken, key);
       if (!restored) {
-        showToast(
-          settings.language === "ar"
-            ? "لا توجد نسخة احتياطية محفوظة في Google Drive بعد"
-            : "No backup found in Google Drive yet"
-        );
         setSyncStatus("idle");
         return;
       }
       await importFullVaultSnapshot(restored.snapshot);
       await refreshAll();
       setSyncStatus("synced");
-      showToast(
-        settings.language === "ar"
-          ? "تم استرجاع بياناتك المشفّرة من Google Drive بنجاح"
-          : "Encrypted vault restored from Google Drive"
-      );
     } catch {
       setSyncStatus("error");
-      showToast(
-        settings.language === "ar"
-          ? "فشل استرجاع النسخة الاحتياطية من Drive"
-          : "Failed to restore from Google Drive"
-      );
     }
-  }, [googleDriveToken, refreshAll, settings.language, showToast]);
+  }, [googleDriveToken, refreshAll]);
 
   const exportEncryptedBackupFile = useCallback(async () => {
     if (!masterKeyRef.current) return;
@@ -696,7 +818,6 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
       version: 1,
       exportedAt: new Date().toISOString(),
       payload: encrypted,
-      // يُضمّن المفتاح داخل الملف المُصدَّر يدوياً ليتمكن المستخدم من استرجاعه على أي جهاز آخر بسهولة
       keyHint: keyB64,
     };
     const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json" });
@@ -716,7 +837,6 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
       try {
         const text = await file.text();
         const parsed = JSON.parse(text) as {
-          app?: string;
           payload?: { ciphertext: string; iv: string };
           keyHint?: string;
         };
@@ -776,7 +896,7 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
     cloudUser,
     googleDriveToken,
     syncStatus,
-    toastMessage,
+    toast,
     showToast,
     canInstallPwa: Boolean(deferredPrompt),
     isIosSafari,
@@ -787,6 +907,8 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
     toggleTheme,
     togglePrivacyMode,
     setPinLock,
+    loadDemoData,
+    clearDemoData,
     saveWallet,
     deleteWallet,
     saveContact,
@@ -798,8 +920,11 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
     enableOrRefreshContactShare,
     pauseContactShare,
     getContactShareUrl,
+    registerWithEmail,
+    loginWithEmail,
+    syncCloudNow,
     loginWithGoogle,
-    logoutGoogle,
+    logoutCloud,
     backupToGoogleDriveNow,
     restoreFromGoogleDriveNow,
     exportEncryptedBackupFile,

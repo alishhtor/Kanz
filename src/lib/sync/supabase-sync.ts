@@ -9,6 +9,7 @@ import type {
   EncryptedPayload,
   SharedLedgerPayload,
   VaultSnapshot,
+  WrappedKeyBundle,
 } from "@/types/kanz";
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
@@ -40,7 +41,93 @@ export function getSupabaseClient(): SupabaseClient | null {
 }
 
 /**
- * تسجيل الدخول عبر Google OAuth مع طلب صلاحية المجلد المخفي في Google Drive (drive.appdata)
+ * إنشاء حساب سحابي فوري بالبريد الإلكتروني وكلمة المرور (يعمل مباشرة على Supabase بدون أي إعدادات إضافية)
+ */
+export async function signUpWithEmailPassword(
+  email: string,
+  password: string,
+  displayName?: string
+): Promise<{ user: User | null; needsEmailConfirmation: boolean; error?: string }> {
+  const client = getSupabaseClient();
+  if (!client) {
+    return { user: null, needsEmailConfirmation: false, error: "SUPABASE_NOT_CONFIGURED" };
+  }
+  const { data, error } = await client.auth.signUp({
+    email: email.trim(),
+    password,
+    options: {
+      data: { display_name: displayName || "كنز" },
+      emailRedirectTo:
+        typeof window !== "undefined" ? `${window.location.origin}/settings` : undefined,
+    },
+  });
+  if (error) {
+    return { user: null, needsEmailConfirmation: false, error: error.message };
+  }
+  return {
+    user: data.user || null,
+    needsEmailConfirmation: !data.session,
+  };
+}
+
+/**
+ * تسجيل الدخول الفوري بالبريد الإلكتروني وكلمة المرور
+ */
+export async function signInWithEmailPassword(
+  email: string,
+  password: string
+): Promise<{ user: User | null; error?: string }> {
+  const client = getSupabaseClient();
+  if (!client) {
+    return { user: null, error: "SUPABASE_NOT_CONFIGURED" };
+  }
+  const { data, error } = await client.auth.signInWithPassword({
+    email: email.trim(),
+    password,
+  });
+  if (error) {
+    return { user: null, error: error.message };
+  }
+  return { user: data.user || null };
+}
+
+/**
+ * حفظ واسترجاع حزمة المفتاح الرئيسي المغلّف (Zero-Knowledge Cross-Device Sync)
+ */
+export async function saveWrappedMasterKey(
+  userId: string,
+  bundle: WrappedKeyBundle
+): Promise<void> {
+  const client = getSupabaseClient();
+  if (!client) return;
+  const { error } = await client.from("vault_key_bundles").upsert(
+    {
+      user_id: userId,
+      wrapped_key: bundle.wrapped_key,
+      iv: bundle.iv,
+      salt: bundle.salt,
+      iterations: bundle.iterations,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "user_id" }
+  );
+  if (error) throw new Error(error.message);
+}
+
+export async function fetchWrappedMasterKey(userId: string): Promise<WrappedKeyBundle | null> {
+  const client = getSupabaseClient();
+  if (!client) return null;
+  const { data, error } = await client
+    .from("vault_key_bundles")
+    .select("wrapped_key, iv, salt, iterations")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error || !data) return null;
+  return data as WrappedKeyBundle;
+}
+
+/**
+ * تسجيل الدخول عبر Google OAuth (خيار متقدم عند تفعيل Google Provider في Supabase)
  */
 export async function signInWithGoogle(): Promise<{ error?: string }> {
   const client = getSupabaseClient();

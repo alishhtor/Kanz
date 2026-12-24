@@ -7,7 +7,9 @@ import {
   generateAesKey,
   hashPin,
   importKeyFromBase64Url,
+  unwrapMasterKeyWithPassword,
   verifyPin,
+  wrapMasterKeyWithPassword,
 } from "@/lib/crypto/vault-crypto";
 import {
   buildSharedLedgerPayload,
@@ -77,6 +79,25 @@ describe("Kanz Zero-Knowledge AES-256-GCM Crypto Engine", () => {
     const { hash, salt } = await hashPin("2580");
     expect(await verifyPin("2580", hash, salt)).toBe(true);
     expect(await verifyPin("1234", hash, salt)).toBe(false);
+  });
+
+  it("wraps and unwraps master key with password for zero-knowledge multi-device sync", async () => {
+    const masterKey = await generateAesKey();
+    const encrypted = await encryptJson(masterKey, { vault: "kanz-secret" });
+
+    const bundle = await wrapMasterKeyWithPassword(masterKey, "StrongPass2026!");
+    const restoredKey = await unwrapMasterKeyWithPassword(bundle, "StrongPass2026!");
+
+    const decrypted = await decryptJson<{ vault: string }>(
+      restoredKey,
+      encrypted.ciphertext,
+      encrypted.iv
+    );
+    expect(decrypted.vault).toBe("kanz-secret");
+
+    await expect(
+      unwrapMasterKeyWithPassword(bundle, "WrongPassword")
+    ).rejects.toThrow();
   });
 });
 

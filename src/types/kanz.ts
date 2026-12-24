@@ -184,10 +184,19 @@ export interface KanzSettings {
   pinHash?: string;
   pinSalt?: string;
   ownerDisplayName: string;
+  onboardingCompleted?: boolean;
+  isDemoDataLoaded?: boolean;
   autoDriveBackup: boolean;
   lastDriveBackupAt?: string;
   lastCloudSyncAt?: string;
   updatedAt: string;
+}
+
+export interface WrappedKeyBundle {
+  wrapped_key: string;
+  iv: string;
+  salt: string;
+  iterations: number;
 }
 
 export interface EncryptedPayload {

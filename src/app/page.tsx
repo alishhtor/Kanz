@@ -6,29 +6,30 @@ import {
   ArrowDownLeft,
   ArrowLeftRight,
   ArrowUpRight,
-  Building2,
   Clock,
   Download,
   HandCoins,
+  Pencil,
   ShieldCheck,
   Sparkles,
   Trash2,
   TrendingDown,
   TrendingUp,
-  User,
   Wallet as WalletIcon,
   X,
 } from "lucide-react";
-import { AppShell } from "@/components/layout/AppShell";
+import { AppShell, type QuickAddTriggerOptions } from "@/components/layout/AppShell";
 import { useKanz } from "@/context/KanzProvider";
 import {
   calculateDebtSummary,
+  calculateWalletBalance,
   calculateWalletTotalsByCurrency,
   convertCurrency,
   formatMoney,
 } from "@/lib/finance/ledger-engine";
-import { cn, formatShortDate } from "@/lib/utils";
-import type { CurrencyCode, TransactionType } from "@/types/kanz";
+import { CategoryIcon, ContactAvatar } from "@/components/ui/CategoryIcon";
+import { cn, formatShortDate, todayIsoDate } from "@/lib/utils";
+import type { CurrencyCode, Transaction, TransactionType } from "@/types/kanz";
 
 export default function DashboardPage() {
   const {
@@ -42,10 +43,16 @@ export default function DashboardPage() {
     isIosSafari,
     triggerPwaInstall,
     deleteTransaction,
+    loadDemoData,
+    clearDemoData,
   } = useKanz();
 
-  const openQuickAddRef = useRef<((type?: TransactionType, contactId?: string) => void) | null>(null);
+  const openQuickAddRef = useRef<((opts?: QuickAddTriggerOptions) => void) | null>(null);
   const [dismissIosBanner, setDismissIosBanner] = useState(false);
+  const [heroMode, setHeroMode] = useState<"liquidity" | "networth">("liquidity");
+
+  const isAr = settings.language === "ar";
+  const hidden = settings.privacyMode;
 
   const walletTotals = useMemo(
     () => calculateWalletTotalsByCurrency(wallets, transactions),
@@ -71,6 +78,8 @@ export default function DashboardPage() {
     [contacts, transactions, settings]
   );
 
+  const trueNetWorth = Math.round((totalLiquidityInBase + debtSummary.netDebtInBase) * 100) / 100;
+
   const currentMonth = new Date().toISOString().slice(0, 7);
   const monthlyStats = useMemo(() => {
     let income = 0;
@@ -94,16 +103,63 @@ export default function DashboardPage() {
     };
   }, [transactions, currentMonth, settings]);
 
-  const recentTxs = useMemo(() => transactions.slice(0, 8), [transactions]);
   const contactMap = useMemo(() => new Map(contacts.map((c) => [c.id, c])), [contacts]);
   const categoryMap = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
 
-  const hidden = settings.privacyMode;
-  const currencyEntries = Object.entries(walletTotals) as [CurrencyCode, number][];
+  // تجميع آخر الحركات حسب اليوم (اليوم، أمس، التاريخ) لتجربة مصرفية عصرية
+  const groupedRecent = useMemo(() => {
+    const recent = transactions.slice(0, 12);
+    const today = todayIsoDate();
+    const yDate = new Date();
+    yDate.setDate(yDate.getDate() - 1);
+    const yesterday = yDate.toISOString().slice(0, 10);
+
+    const groups = new Map<string, { label: string; items: Transaction[] }>();
+    for (const tx of recent) {
+      const key = tx.date;
+      if (!groups.has(key)) {
+        const label =
+          key === today
+            ? isAr
+              ? "اليوم"
+              : "Today"
+            : key === yesterday
+              ? isAr
+                ? "أمس"
+                : "Yesterday"
+              : formatShortDate(key, settings.language);
+        groups.set(key, { label, items: [] });
+      }
+      groups.get(key)!.items.push(tx);
+    }
+    return Array.from(groups.entries());
+  }, [transactions, isAr, settings.language]);
+
+  const activeWallets = useMemo(() => wallets.filter((w) => !w.isArchived), [wallets]);
+  const displayHeroAmount = heroMode === "liquidity" ? totalLiquidityInBase : trueNetWorth;
 
   return (
     <AppShell onOpenQuickAddRef={openQuickAddRef}>
       <div className="space-y-5">
+        {/* Demo Mode Banner */}
+        {settings.isDemoDataLoaded && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs">
+            <span className="inline-flex items-center gap-2 font-bold text-amber-800 dark:text-amber-300">
+              <Sparkles className="h-4 w-4" />
+              {isAr
+                ? "أنت تستعرض بيانات تجريبية — يمكنك مسحها بضغطة زر للبدء ببياناتك الحقيقية"
+                : "Demo data active — clear anytime to start with your real vault"}
+            </span>
+            <button
+              type="button"
+              onClick={() => void clearDemoData()}
+              className="rounded-xl bg-amber-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-amber-700"
+            >
+              {isAr ? "تصفير والبدء ببياناتي" : "Clear Demo Data"}
+            </button>
+          </div>
+        )}
+
         {/* PWA Install Prompt Banner */}
         {(canInstallPwa || (isIosSafari && !dismissIosBanner)) && (
           <div className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3 text-sm">
@@ -112,10 +168,10 @@ export default function DashboardPage() {
                 <Download className="h-4.5 w-4.5" />
               </div>
               <div>
-                <p className="font-semibold text-emerald-900 dark:text-emerald-200">
+                <p className="text-xs font-bold text-emerald-900 dark:text-emerald-200">
                   {t.common.installApp}
                 </p>
-                <p className="text-xs text-emerald-700/80 dark:text-emerald-300/80">
+                <p className="text-[11px] text-emerald-700/80 dark:text-emerald-300/80">
                   {canInstallPwa ? t.common.installHint : t.common.iosInstallHint}
                 </p>
               </div>
@@ -124,7 +180,7 @@ export default function DashboardPage() {
               <button
                 type="button"
                 onClick={() => void triggerPwaInstall()}
-                className="shrink-0 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                className="shrink-0 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700"
               >
                 {t.common.installBtn}
               </button>
@@ -140,176 +196,234 @@ export default function DashboardPage() {
           </div>
         )}
 
-        {/* Hero Liquidity Card */}
-        <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-emerald-700 via-emerald-800 to-slate-900 p-6 text-white shadow-xl shadow-emerald-900/15">
-          <div className="pointer-events-none absolute -end-10 -top-10 h-44 w-44 rounded-full bg-amber-400/15 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-12 start-10 h-36 w-36 rounded-full bg-emerald-400/15 blur-2xl" />
-
-          <div className="relative flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <p className="text-xs font-medium text-emerald-100/80">{t.dashboard.netWorth}</p>
-              <div className="tabular-nums mt-1.5 text-3xl font-bold tracking-tight sm:text-4xl" dir="ltr">
-                {formatMoney(totalLiquidityInBase, settings.baseCurrency, { hidden })}
-              </div>
-              <p className="mt-1 text-xs text-emerald-100/75">
-                {t.dashboard.estimatedInBase} {settings.baseCurrency} • 1 USD ={" "}
-                <span className="tabular-nums font-semibold">
-                  {settings.usdToIqdRate.toLocaleString("en-US")}
-                </span>{" "}
-                IQD
-              </p>
+        {/* Metallic Emerald-Gold Hero Vault Card */}
+        <section className="kanz-hero-vault relative overflow-hidden rounded-[2rem] p-6 text-white shadow-2xl shadow-emerald-950/30">
+          <div className="relative flex flex-wrap items-center justify-between gap-3">
+            {/* Switch between Cash Liquidity and True Net Worth */}
+            <div className="inline-flex rounded-2xl bg-black/20 p-1 backdrop-blur-md">
+              <button
+                type="button"
+                onClick={() => setHeroMode("liquidity")}
+                className={cn(
+                  "rounded-xl px-3 py-1 text-[11px] font-bold transition",
+                  heroMode === "liquidity"
+                    ? "bg-white text-emerald-950 shadow-xs"
+                    : "text-emerald-100/80 hover:text-white"
+                )}
+              >
+                {t.dashboard.netWorth}
+              </button>
+              <button
+                type="button"
+                onClick={() => setHeroMode("networth")}
+                className={cn(
+                  "rounded-xl px-3 py-1 text-[11px] font-bold transition",
+                  heroMode === "networth"
+                    ? "bg-white text-emerald-950 shadow-xs"
+                    : "text-emerald-100/80 hover:text-white"
+                )}
+              >
+                {isAr ? "صافي الثروة (مع الديون)" : "Net Worth (+ Debts)"}
+              </button>
             </div>
 
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-xs font-semibold text-emerald-100 backdrop-blur-sm">
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-bold text-emerald-50 ring-1 ring-white/15 backdrop-blur-md">
               <ShieldCheck className="h-3.5 w-3.5 text-amber-300" />
               <span>{t.common.encryptedBadge}</span>
             </div>
           </div>
 
-          {/* Multi-currency Wallet Chips */}
-          <div className="relative mt-5 flex flex-wrap gap-2">
-            {currencyEntries.length > 0 ? (
-              currencyEntries.map(([curr, val]) => (
-                <div
-                  key={curr}
-                  className="flex items-center gap-2 rounded-2xl bg-white/10 px-3.5 py-2 backdrop-blur-xs"
-                >
-                  <WalletIcon className="h-3.5 w-3.5 text-amber-300" />
-                  <span className="text-xs text-emerald-100/80">{curr}</span>
-                  <span className="tabular-nums text-sm font-bold" dir="ltr">
-                    {formatMoney(val, curr, { hidden })}
-                  </span>
-                </div>
-              ))
-            ) : (
-              <div className="text-xs text-emerald-100/70">IQD / USD</div>
-            )}
-          </div>
-        </section>
-
-        {/* Debts Overview Cards (Owed to You vs You Owe) */}
-        <section className="grid grid-cols-2 gap-3 sm:gap-4">
-          <Link
-            href="/debts?filter=owed_to_you"
-            className="group rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 shadow-xs transition hover:border-emerald-500/40 sm:p-5"
-          >
-            <div className="flex items-center justify-between">
-              <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
-                <ArrowDownLeft className="h-5 w-5" />
-              </span>
-              <span className="text-xs font-medium text-[var(--text-secondary)]">
-                {debtSummary.individualsCount} {t.debts.individuals} • {debtSummary.companiesCount}{" "}
-                {t.debts.companies}
-              </span>
-            </div>
-            <p className="mt-3 text-xs font-medium text-[var(--text-secondary)]">
-              {t.dashboard.owedToYou}
-            </p>
-            <p
-              className="tabular-nums mt-1 text-xl font-bold text-emerald-600 dark:text-emerald-400 sm:text-2xl"
-              dir="ltr"
-            >
-              {formatMoney(debtSummary.owedToYouInBase, settings.baseCurrency, { hidden })}
-            </p>
-          </Link>
-
-          <Link
-            href="/debts?filter=you_owe"
-            className="group rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 shadow-xs transition hover:border-rose-500/40 sm:p-5"
-          >
-            <div className="flex items-center justify-between">
-              <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-rose-500/12 text-rose-600 dark:text-rose-400">
-                <ArrowUpRight className="h-5 w-5" />
-              </span>
-              {debtSummary.overdueCount > 0 && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
-                  <Clock className="h-3 w-3" />
-                  {debtSummary.overdueCount} {t.common.overdue}
-                </span>
+          <div className="relative mt-5">
+            <div
+              className={cn(
+                "tabular-nums text-3xl font-bold tracking-tight sm:text-4xl",
+                hidden && "privacy-blur"
               )}
-            </div>
-            <p className="mt-3 text-xs font-medium text-[var(--text-secondary)]">
-              {t.dashboard.youOwe}
-            </p>
-            <p
-              className="tabular-nums mt-1 text-xl font-bold text-rose-600 dark:text-rose-400 sm:text-2xl"
               dir="ltr"
             >
-              {formatMoney(debtSummary.youOweInBase, settings.baseCurrency, { hidden })}
+              {formatMoney(displayHeroAmount, settings.baseCurrency)}
+            </div>
+            <p className="mt-1.5 text-xs text-emerald-100/75">
+              {heroMode === "networth"
+                ? isAr
+                  ? "السيولة النقدية + ما لك عند الآخرين − ما عليك"
+                  : "Wallets liquidity + Receivables − Payables"
+                : `${t.dashboard.estimatedInBase} ${settings.baseCurrency} • 1 USD = ${settings.usdToIqdRate.toLocaleString("en-US")} IQD`}
             </p>
-          </Link>
-        </section>
+          </div>
 
-        {/* Quick Actions Grid */}
-        <section>
-          <h2 className="mb-3 text-sm font-bold text-[var(--text-secondary)]">
-            {t.dashboard.quickActions}
-          </h2>
-          <div className="grid grid-cols-4 gap-2.5 sm:gap-3">
-            {[
-              {
-                label: t.dashboard.addExpense,
-                icon: TrendingDown,
-                color: "bg-rose-500/12 text-rose-600 dark:text-rose-400",
-                type: "expense" as TransactionType,
-              },
-              {
-                label: t.dashboard.addIncome,
-                icon: TrendingUp,
-                color: "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400",
-                type: "income" as TransactionType,
-              },
-              {
-                label: t.dashboard.addDebt,
-                icon: HandCoins,
-                color: "bg-amber-500/12 text-amber-600 dark:text-amber-400",
-                type: "debt_given" as TransactionType,
-              },
-              {
-                label: t.dashboard.addTransfer,
-                icon: ArrowLeftRight,
-                color: "bg-indigo-500/12 text-indigo-600 dark:text-indigo-400",
-                type: "transfer" as TransactionType,
-              },
-            ].map((act) => {
-              const Icon = act.icon;
+          {/* Horizontal Swipeable Wallet Chips */}
+          <div className="no-scrollbar relative mt-5 flex gap-2.5 overflow-x-auto pb-1">
+            {activeWallets.map((w) => {
+              const bal = calculateWalletBalance(w, transactions);
               return (
-                <button
-                  key={act.type}
-                  type="button"
-                  onClick={() => openQuickAddRef.current?.(act.type)}
-                  className="flex flex-col items-center gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5 text-center shadow-xs transition hover:border-emerald-500/40 active:scale-[0.98]"
+                <Link
+                  key={w.id}
+                  href="/wallets"
+                  className="flex shrink-0 items-center gap-2.5 rounded-2xl bg-white/10 px-3.5 py-2.5 ring-1 ring-white/15 backdrop-blur-md transition hover:bg-white/18"
                 >
-                  <span className={cn("flex h-10 w-10 items-center justify-center rounded-xl", act.color)}>
-                    <Icon className="h-5 w-5" />
+                  <span
+                    className="flex h-7 w-7 items-center justify-center rounded-xl text-white shadow-xs"
+                    style={{ backgroundColor: w.color }}
+                  >
+                    <WalletIcon className="h-3.5 w-3.5" />
                   </span>
-                  <span className="text-xs font-semibold">{act.label}</span>
-                </button>
+                  <div>
+                    <p className="text-[10px] font-medium text-emerald-100/80">{w.name}</p>
+                    <p
+                      dir="ltr"
+                      className={cn("tabular-nums text-xs font-bold", hidden && "privacy-blur")}
+                    >
+                      {formatMoney(bal, w.currency)}
+                    </p>
+                  </div>
+                </Link>
               );
             })}
           </div>
         </section>
 
-        {/* Monthly Cashflow Mini Summary */}
+        {/* Quick Actions Bar */}
+        <section className="grid grid-cols-4 gap-2.5 sm:gap-3">
+          {[
+            {
+              label: t.dashboard.addExpense,
+              icon: TrendingDown,
+              bg: "from-rose-500/15 to-rose-500/5 text-rose-600 dark:text-rose-400",
+              type: "expense" as TransactionType,
+            },
+            {
+              label: t.dashboard.addIncome,
+              icon: TrendingUp,
+              bg: "from-emerald-500/15 to-emerald-500/5 text-emerald-600 dark:text-emerald-400",
+              type: "income" as TransactionType,
+            },
+            {
+              label: t.dashboard.addDebt,
+              icon: HandCoins,
+              bg: "from-amber-500/15 to-amber-500/5 text-amber-600 dark:text-amber-400",
+              type: "debt_given" as TransactionType,
+            },
+            {
+              label: t.dashboard.addTransfer,
+              icon: ArrowLeftRight,
+              bg: "from-indigo-500/15 to-indigo-500/5 text-indigo-600 dark:text-indigo-400",
+              type: "transfer" as TransactionType,
+            },
+          ].map((act) => {
+            const Icon = act.icon;
+            return (
+              <button
+                key={act.type}
+                type="button"
+                onClick={() => openQuickAddRef.current?.({ type: act.type })}
+                className="kanz-card flex flex-col items-center gap-2 rounded-3xl p-3.5 text-center transition hover:-translate-y-0.5 hover:border-emerald-500/40 active:scale-95"
+              >
+                <span
+                  className={cn(
+                    "flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br",
+                    act.bg
+                  )}
+                >
+                  <Icon className="h-5 w-5" />
+                </span>
+                <span className="text-xs font-bold">{act.label}</span>
+              </button>
+            );
+          })}
+        </section>
+
+        {/* Debts Overview Cards (Owed to You vs You Owe) */}
+        <section className="grid grid-cols-2 gap-3 sm:gap-4">
+          <Link
+            href="/debts"
+            className="kanz-card group rounded-3xl p-4 transition hover:border-emerald-500/40 sm:p-5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-500/12 text-emerald-600 dark:text-emerald-400">
+                <ArrowDownLeft className="h-5 w-5" />
+              </span>
+              <span className="rounded-xl bg-[var(--bg-muted)] px-2 py-1 text-[10px] font-bold text-[var(--text-secondary)]">
+                {debtSummary.individualsCount + debtSummary.companiesCount}{" "}
+                {isAr ? "حساب" : "accts"}
+              </span>
+            </div>
+            <p className="mt-3 text-xs font-semibold text-[var(--text-secondary)]">
+              {t.dashboard.owedToYou}
+            </p>
+            <p
+              className={cn(
+                "tabular-nums mt-1 text-xl font-bold text-emerald-600 dark:text-emerald-400 sm:text-2xl",
+                hidden && "privacy-blur"
+              )}
+              dir="ltr"
+            >
+              {formatMoney(debtSummary.owedToYouInBase, settings.baseCurrency)}
+            </p>
+          </Link>
+
+          <Link
+            href="/debts"
+            className="kanz-card group rounded-3xl p-4 transition hover:border-rose-500/40 sm:p-5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-rose-500/12 text-rose-600 dark:text-rose-400">
+                <ArrowUpRight className="h-5 w-5" />
+              </span>
+              {debtSummary.overdueCount > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                  <Clock className="h-3 w-3" />
+                  {debtSummary.overdueCount} {t.common.overdue}
+                </span>
+              )}
+            </div>
+            <p className="mt-3 text-xs font-semibold text-[var(--text-secondary)]">
+              {t.dashboard.youOwe}
+            </p>
+            <p
+              className={cn(
+                "tabular-nums mt-1 text-xl font-bold text-rose-600 dark:text-rose-400 sm:text-2xl",
+                hidden && "privacy-blur"
+              )}
+              dir="ltr"
+            >
+              {formatMoney(debtSummary.youOweInBase, settings.baseCurrency)}
+            </p>
+          </Link>
+        </section>
+
+        {/* Monthly Cashflow Mini Strip */}
         <section className="grid grid-cols-3 gap-2.5 sm:gap-3">
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5">
-            <p className="text-[11px] font-medium text-[var(--text-secondary)]">
+          <div className="kanz-card rounded-2xl p-3.5">
+            <p className="text-[11px] font-semibold text-[var(--text-secondary)]">
               {t.dashboard.incomeMonth}
             </p>
-            <p className="tabular-nums mt-1 text-sm font-bold text-emerald-600 dark:text-emerald-400 sm:text-base" dir="ltr">
-              {formatMoney(monthlyStats.income, settings.baseCurrency, { hidden, compact: true })}
+            <p
+              className={cn(
+                "tabular-nums mt-1 text-sm font-bold text-emerald-600 dark:text-emerald-400 sm:text-base",
+                hidden && "privacy-blur"
+              )}
+              dir="ltr"
+            >
+              {formatMoney(monthlyStats.income, settings.baseCurrency, { compact: true })}
             </p>
           </div>
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5">
-            <p className="text-[11px] font-medium text-[var(--text-secondary)]">
+          <div className="kanz-card rounded-2xl p-3.5">
+            <p className="text-[11px] font-semibold text-[var(--text-secondary)]">
               {t.dashboard.expenseMonth}
             </p>
-            <p className="tabular-nums mt-1 text-sm font-bold text-rose-600 dark:text-rose-400 sm:text-base" dir="ltr">
-              {formatMoney(monthlyStats.expense, settings.baseCurrency, { hidden, compact: true })}
+            <p
+              className={cn(
+                "tabular-nums mt-1 text-sm font-bold text-rose-600 dark:text-rose-400 sm:text-base",
+                hidden && "privacy-blur"
+              )}
+              dir="ltr"
+            >
+              {formatMoney(monthlyStats.expense, settings.baseCurrency, { compact: true })}
             </p>
           </div>
-          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5">
-            <p className="text-[11px] font-medium text-[var(--text-secondary)]">
+          <div className="kanz-card rounded-2xl p-3.5">
+            <p className="text-[11px] font-semibold text-[var(--text-secondary)]">
               {t.dashboard.netMonth}
             </p>
             <p
@@ -317,128 +431,145 @@ export default function DashboardPage() {
                 "tabular-nums mt-1 text-sm font-bold sm:text-base",
                 monthlyStats.net >= 0
                   ? "text-emerald-600 dark:text-emerald-400"
-                  : "text-rose-600 dark:text-rose-400"
+                  : "text-rose-600 dark:text-rose-400",
+                hidden && "privacy-blur"
               )}
               dir="ltr"
             >
-              {formatMoney(monthlyStats.net, settings.baseCurrency, { hidden, signed: true, compact: true })}
+              {formatMoney(monthlyStats.net, settings.baseCurrency, { signed: true, compact: true })}
             </p>
           </div>
         </section>
 
-        {/* Recent Transactions */}
-        <section className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-5 shadow-xs">
+        {/* Date-Grouped Recent Transactions Timeline */}
+        <section className="kanz-card rounded-3xl p-5">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-base font-bold">{t.dashboard.recentTransactions}</h2>
             <Link
               href="/wallets"
-              className="text-xs font-semibold text-emerald-600 hover:underline dark:text-emerald-400"
+              className="text-xs font-bold text-emerald-600 hover:underline dark:text-emerald-400"
             >
               {t.common.viewAll}
             </Link>
           </div>
 
-          {recentTxs.length === 0 ? (
+          {groupedRecent.length === 0 ? (
             <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-subtle)] py-10 text-center">
-              <Sparkles className="mb-2 h-8 w-8 text-emerald-500/60" />
-              <p className="text-sm font-medium text-[var(--text-secondary)]">
-                {t.dashboard.welcomeHint}
-              </p>
+              <Sparkles className="mb-2.5 h-8 w-8 text-emerald-500/60" />
+              <p className="max-w-xs text-sm font-semibold">{t.dashboard.welcomeHint}</p>
               <div className="mt-4 flex flex-wrap justify-center gap-2">
                 <button
                   type="button"
-                  onClick={() => openQuickAddRef.current?.("expense")}
-                  className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+                  onClick={() => openQuickAddRef.current?.({ type: "expense" })}
+                  className="rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-700"
                 >
                   + {t.tx.quickAddTitle}
                 </button>
-                <Link
-                  href="/debts"
-                  className="rounded-xl border border-[var(--border-subtle)] px-4 py-2 text-xs font-semibold hover:bg-[var(--bg-muted)]"
+                <button
+                  type="button"
+                  onClick={() => void loadDemoData()}
+                  className="rounded-xl border border-[var(--border-subtle)] px-4 py-2.5 text-xs font-bold hover:bg-[var(--bg-muted)]"
                 >
-                  + {t.debts.newContact}
-                </Link>
+                  {isAr ? "عرض بيانات تجريبية" : "Try Demo Data"}
+                </button>
               </div>
             </div>
           ) : (
-            <div className="divide-y divide-[var(--border-subtle)]">
-              {recentTxs.map((tx) => {
-                const contact = tx.contactId ? contactMap.get(tx.contactId) : undefined;
-                const category = tx.categoryId ? categoryMap.get(tx.categoryId) : undefined;
-                const isPositive = tx.type === "income" || tx.type === "debt_received";
-                const isTransfer = tx.type === "transfer";
+            <div className="space-y-4">
+              {groupedRecent.map(([dateKey, group]) => (
+                <div key={dateKey}>
+                  <p className="mb-2 text-[11px] font-bold text-[var(--text-secondary)]">
+                    {group.label}
+                  </p>
+                  <div className="divide-y divide-[var(--border-subtle)] rounded-2xl bg-[var(--bg-muted)]/35 px-3">
+                    {group.items.map((tx) => {
+                      const contact = tx.contactId ? contactMap.get(tx.contactId) : undefined;
+                      const category = tx.categoryId ? categoryMap.get(tx.categoryId) : undefined;
+                      const isPositive = tx.type === "income" || tx.type === "debt_received";
+                      const isTransfer = tx.type === "transfer";
 
-                return (
-                  <div key={tx.id} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <div
-                        className={cn(
-                          "flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl",
-                          isTransfer
-                            ? "bg-indigo-500/12 text-indigo-600 dark:text-indigo-400"
-                            : isPositive
-                              ? "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
-                              : "bg-rose-500/12 text-rose-600 dark:text-rose-400"
-                        )}
-                      >
-                        {contact ? (
-                          contact.kind === "company" ? (
-                            <Building2 className="h-4.5 w-4.5" />
-                          ) : (
-                            <User className="h-4.5 w-4.5" />
-                          )
-                        ) : isTransfer ? (
-                          <ArrowLeftRight className="h-4.5 w-4.5" />
-                        ) : isPositive ? (
-                          <TrendingUp className="h-4.5 w-4.5" />
-                        ) : (
-                          <TrendingDown className="h-4.5 w-4.5" />
-                        )}
-                      </div>
+                      return (
+                        <div
+                          key={tx.id}
+                          className="group flex items-center justify-between gap-3 py-3"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => openQuickAddRef.current?.({ editTx: tx })}
+                            className="flex min-w-0 flex-1 items-center gap-3 text-start"
+                          >
+                            {contact ? (
+                              <ContactAvatar name={contact.name} kind={contact.kind} size="sm" />
+                            ) : (
+                              <div
+                                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-white"
+                                style={{
+                                  backgroundColor: isTransfer
+                                    ? "#4F46E5"
+                                    : category?.color || (isPositive ? "#059669" : "#E11D48"),
+                                }}
+                              >
+                                {isTransfer ? (
+                                  <ArrowLeftRight className="h-4 w-4" />
+                                ) : (
+                                  <CategoryIcon name={category?.icon} className="h-4 w-4" />
+                                )}
+                              </div>
+                            )}
 
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold">{tx.title}</p>
-                        <p className="truncate text-xs text-[var(--text-secondary)]">
-                          {formatShortDate(tx.date, settings.language)}
-                          {contact ? ` • ${contact.name}` : ""}
-                          {category
-                            ? ` • ${settings.language === "ar" ? category.nameAr : category.nameEn}`
-                            : ""}
-                        </p>
-                      </div>
-                    </div>
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-bold">{tx.title}</p>
+                              <p className="truncate text-[11px] text-[var(--text-secondary)]">
+                                {contact
+                                  ? contact.name
+                                  : category
+                                    ? isAr
+                                      ? category.nameAr
+                                      : category.nameEn
+                                    : t.tx[tx.type]}
+                              </p>
+                            </div>
+                          </button>
 
-                    <div className="flex shrink-0 items-center gap-2">
-                      <span
-                        dir="ltr"
-                        className={cn(
-                          "tabular-nums text-sm font-bold",
-                          isTransfer
-                            ? "text-indigo-600 dark:text-indigo-400"
-                            : isPositive
-                              ? "text-emerald-600 dark:text-emerald-400"
-                              : "text-rose-600 dark:text-rose-400"
-                        )}
-                      >
-                        {isTransfer ? "" : isPositive ? "+" : "-"}
-                        {formatMoney(tx.amount, tx.currency, { hidden })}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (window.confirm(t.common.confirmDelete)) {
-                            void deleteTransaction(tx.id);
-                          }
-                        }}
-                        className="rounded-lg p-1.5 text-[var(--text-secondary)] opacity-60 transition hover:bg-rose-500/10 hover:text-rose-500 hover:opacity-100"
-                        aria-label={t.common.delete}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            <span
+                              dir="ltr"
+                              className={cn(
+                                "tabular-nums text-sm font-bold",
+                                isTransfer
+                                  ? "text-indigo-500"
+                                  : isPositive
+                                    ? "text-emerald-600 dark:text-emerald-400"
+                                    : "text-rose-600 dark:text-rose-400",
+                                hidden && "privacy-blur"
+                              )}
+                            >
+                              {isTransfer ? "" : isPositive ? "+" : "-"}
+                              {formatMoney(tx.amount, tx.currency)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => openQuickAddRef.current?.({ editTx: tx })}
+                              className="rounded-lg p-1.5 text-[var(--text-secondary)] opacity-60 transition hover:bg-[var(--bg-card)] hover:text-emerald-600 hover:opacity-100"
+                              aria-label={t.common.edit}
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void deleteTransaction(tx.id)}
+                              className="rounded-lg p-1.5 text-[var(--text-secondary)] opacity-60 transition hover:bg-rose-500/10 hover:text-rose-500 hover:opacity-100"
+                              aria-label={t.common.delete}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
-                );
-              })}
+                </div>
+              ))}
             </div>
           )}
         </section>

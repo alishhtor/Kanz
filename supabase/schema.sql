@@ -66,6 +66,27 @@ create policy "Anyone with active share token can read ciphertext"
   to anon, authenticated
   using (is_active = true);
 
+-- 3. جدول حزمة المفتاح الرئيسي المغلّف (Zero-Knowledge Cross-Device Key Sync)
+-- المفتاح الرئيسي يُغلف داخل المتصفح بكلمة مرور المستخدم (PBKDF2 + AES-256-GCM) قبل حفظه هنا.
+create table if not exists public.vault_key_bundles (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  wrapped_key text not null,
+  iv text not null,
+  salt text not null,
+  iterations integer not null default 250000,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.vault_key_bundles enable row level security;
+
+drop policy if exists "Users manage own wrapped master key" on public.vault_key_bundles;
+create policy "Users manage own wrapped master key"
+  on public.vault_key_bundles
+  for all
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
+
 -- تفعيل التحديث اللحظي (Realtime) لجدول الروابط المشتركة
 do $$
 begin

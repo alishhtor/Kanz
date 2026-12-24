@@ -26,6 +26,7 @@ import {
   type ContactKind,
   type CurrencyCode,
 } from "@/types/kanz";
+import { ContactAvatar } from "@/components/ui/CategoryIcon";
 import { cn } from "@/lib/utils";
 
 export default function DebtsPage() {
@@ -258,23 +259,10 @@ export default function DebtsPage() {
               <Link
                 key={contact.id}
                 href={`/debts/${contact.id}`}
-                className="group flex items-center justify-between gap-3 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 shadow-xs transition hover:border-emerald-500/45"
+                className="kanz-card group flex items-center justify-between gap-3 rounded-3xl p-4 transition hover:-translate-y-0.5 hover:border-emerald-500/45"
               >
                 <div className="flex min-w-0 items-center gap-3.5">
-                  <div
-                    className={cn(
-                      "flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl",
-                      contact.kind === "company"
-                        ? "bg-amber-500/12 text-amber-600 dark:text-amber-400"
-                        : "bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
-                    )}
-                  >
-                    {contact.kind === "company" ? (
-                      <Building2 className="h-5.5 w-5.5" />
-                    ) : (
-                      <User className="h-5.5 w-5.5" />
-                    )}
-                  </div>
+                  <ContactAvatar name={contact.name} kind={contact.kind} size="md" />
 
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
@@ -282,7 +270,7 @@ export default function DebtsPage() {
                       {contact.shareEnabled && (
                         <span
                           title={t.debts.liveLinkTitle}
-                          className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400"
+                          className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400"
                         >
                           <Link2 className="h-2.5 w-2.5" />
                           {t.common.liveBadge}
@@ -299,7 +287,7 @@ export default function DebtsPage() {
                 <div className="flex shrink-0 items-center gap-2">
                   <div className="text-end">
                     {nonZero.length === 0 ? (
-                      <span className="rounded-xl bg-[var(--bg-muted)] px-2.5 py-1 text-xs font-semibold text-[var(--text-secondary)]">
+                      <span className="rounded-xl bg-[var(--bg-muted)] px-2.5 py-1 text-xs font-bold text-[var(--text-secondary)]">
                         {t.common.settled}
                       </span>
                     ) : (
@@ -312,10 +300,11 @@ export default function DebtsPage() {
                                 "tabular-nums text-sm font-bold",
                                 val > 0
                                   ? "text-emerald-600 dark:text-emerald-400"
-                                  : "text-rose-600 dark:text-rose-400"
+                                  : "text-rose-600 dark:text-rose-400",
+                                hidden && "privacy-blur"
                               )}
                             >
-                              {formatMoney(Math.abs(val), curr, { hidden })}
+                              {formatMoney(Math.abs(val), curr)}
                             </p>
                             <p className="text-[10px] text-[var(--text-secondary)]">
                               {val > 0 ? t.debts.owedToYouLabel : t.debts.youOweLabel}

@@ -220,3 +220,60 @@ export async function saveLocalMasterKey(key: CryptoKey): Promise<void> {
   const jwk = await exportKeyToJwk(key);
   window.localStorage.setItem(LOCAL_MASTER_KEY_STORAGE, JSON.stringify(jwk));
 }
+
+/**
+ * اشتقاق مفتاح تغليف (KEK) من كلمة مرور المستخدم عبر PBKDF2-SHA256
+ * لتغليف المفتاح الرئيسي (MasterKey) ومزامنته بأمان كامل عبر الأجهزة بدون أي معرفة من السيرفر
+ */
+async function deriveWrappingKey(
+  password: string,
+  saltBytes: Uint8Array,
+  iterations = 250_000
+): Promise<CryptoKey> {
+  const baseKey = await getSubtle().importKey(
+    "raw",
+    new TextEncoder().encode(password),
+    "PBKDF2",
+    false,
+    ["deriveKey"]
+  );
+  return getSubtle().deriveKey(
+    {
+      name: "PBKDF2",
+      salt: saltBytes as BufferSource,
+      iterations,
+      hash: "SHA-256",
+    },
+    baseKey,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"]
+  );
+}
+
+export async function wrapMasterKeyWithPassword(
+  masterKey: CryptoKey,
+  password: string
+): Promise<{ wrapped_key: string; iv: string; salt: string; iterations: number }> {
+  const iterations = 250_000;
+  const saltBytes = getRandomValues(new Uint8Array(16));
+  const kek = await deriveWrappingKey(password, saltBytes, iterations);
+  const jwk = await exportKeyToJwk(masterKey);
+  const encrypted = await encryptJson(kek, jwk);
+  return {
+    wrapped_key: encrypted.ciphertext,
+    iv: encrypted.iv,
+    salt: bytesToBase64(saltBytes),
+    iterations,
+  };
+}
+
+export async function unwrapMasterKeyWithPassword(
+  bundle: { wrapped_key: string; iv: string; salt: string; iterations: number },
+  password: string
+): Promise<CryptoKey> {
+  const saltBytes = base64ToBytes(bundle.salt);
+  const kek = await deriveWrappingKey(password, saltBytes, bundle.iterations || 250_000);
+  const jwk = await decryptJson<JsonWebKey>(kek, bundle.wrapped_key, bundle.iv);
+  return importKeyFromJwk(jwk);
+}

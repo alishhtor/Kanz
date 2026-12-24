@@ -9,21 +9,25 @@
 }
 
 :root {
-  --bg-page: #f8fafc;
+  --bg-page: #f4f7f6;
   --bg-card: #ffffff;
-  --bg-muted: #f1f5f9;
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --border-subtle: #e2e8f0;
+  --bg-elevated: #ffffff;
+  --bg-muted: #edf2f0;
+  --text-primary: #0b1320;
+  --text-secondary: #526071;
+  --border-subtle: rgba(15, 23, 42, 0.08);
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -12px rgba(15, 23, 42, 0.08);
 }
 
 .dark {
-  --bg-page: #090d16;
-  --bg-card: #111827;
-  --bg-muted: #1e293b;
+  --bg-page: #070b12;
+  --bg-card: #101725;
+  --bg-elevated: #151f31;
+  --bg-muted: #182336;
   --text-primary: #f8fafc;
   --text-secondary: #94a3b8;
-  --border-subtle: #1f2937;
+  --border-subtle: rgba(148, 163, 184, 0.12);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 14px 32px -14px rgba(0, 0, 0, 0.6);
 }
 
 html,
@@ -34,10 +38,69 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overscroll-behavior-y: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.kanz-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
+}
+
+.kanz-hero-vault {
+  background:
+    radial-gradient(120% 100% at 100% 0%, rgba(251, 191, 36, 0.22) 0%, transparent 50%),
+    radial-gradient(90% 90% at 0% 100%, rgba(16, 185, 129, 0.35) 0%, transparent 55%),
+    linear-gradient(135deg, #064e3b 0%, #065f46 42%, #0c192c 100%);
+}
+
+.privacy-blur {
+  filter: blur(8px);
+  user-select: none;
+  transition: filter 200ms ease;
+}
+
+@keyframes kanzFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes kanzSheetUp {
+  from {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-kanz-fade {
+  animation: kanzFadeUp 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-kanz-sheet {
+  animation: kanzSheetUp 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* إخفاء شريط التمرير مع الحفاظ على السحب السلس */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 /* طباعة كشوفات الحساب PDF بشكل نظيف بدون أشرطة تنقل */
