@@ -1,0 +1,34 @@
+{
+  "id": "/",
+  "name": "كنز — محفظتك ودفتر ديونك المشفر",
+  "short_name": "كنز | Kanz",
+  "description": "محفظة ذكية، حساب مصاريف، ودفتر ديون للأفراد والشركات بتشفير كامل وروابط مشاركة حية.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#090D16",
+  "theme_color": "#059669",
+  "dir": "rtl",
+  "lang": "ar",
+  "categories": ["finance", "productivity", "business"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/kanz-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

@@ -1,0 +1,112 @@
+import { clsx, type ClassValue } from "clsx";
+import { twMerge } from "tailwind-merge";
+
+export function cn(...inputs: ClassValue[]) {
+  return twMerge(clsx(inputs));
+}
+
+export function createId(prefix: string): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return `${prefix}_${crypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
+  }
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function todayIsoDate(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+export function formatShortDate(isoDate: string, lang: "ar" | "en"): string {
+  if (!isoDate) return "";
+  try {
+    const d = new Date(isoDate.length === 10 ? `${isoDate}T12:00:00` : isoDate);
+    return new Intl.DateTimeFormat(lang === "ar" ? "ar-IQ-u-nu-latn" : "en-US", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+    }).format(d);
+  } catch {
+    return isoDate;
+  }
+}
+
+export function formatDateTime(isoDate: string, lang: "ar" | "en"): string {
+  if (!isoDate) return "";
+  try {
+    const d = new Date(isoDate);
+    return new Intl.DateTimeFormat(lang === "ar" ? "ar-IQ-u-nu-latn" : "en-US", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(d);
+  } catch {
+    return isoDate;
+  }
+}
+
+/**
+ * حاسبة آمنة لتقييم العمليات البسيطة داخل خانة المبلغ (مثل 25000 + 15000 * 2) بدون eval
+ */
+export function evaluateSafeMath(expression: string): number | null {
+  const cleaned = expression
+    .replace(/,/g, "")
+    .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+    .replace(/×/g, "*")
+    .replace(/÷/g, "/")
+    .replace(/\s+/g, "");
+
+  if (!cleaned || !/^[0-9+\-*/.()]+$/.test(cleaned)) {
+    return null;
+  }
+
+  try {
+    const tokens = cleaned.match(/(\d+(?:\.\d+)?|[+\-*/()])/g);
+    if (!tokens) return null;
+
+    let idx = 0;
+    const parseExpr = (): number => {
+      let left = parseTerm();
+      while (idx < tokens.length && (tokens[idx] === "+" || tokens[idx] === "-")) {
+        const op = tokens[idx++];
+        const right = parseTerm();
+        left = op === "+" ? left + right : left - right;
+      }
+      return left;
+    };
+
+    const parseTerm = (): number => {
+      let left = parseFactor();
+      while (idx < tokens.length && (tokens[idx] === "*" || tokens[idx] === "/")) {
+        const op = tokens[idx++];
+        const right = parseFactor();
+        if (op === "/" && right === 0) return NaN;
+        left = op === "*" ? left * right : left / right;
+      }
+      return left;
+    };
+
+    const parseFactor = (): number => {
+      const tok = tokens[idx];
+      if (tok === "(") {
+        idx++;
+        const val = parseExpr();
+        if (tokens[idx] === ")") idx++;
+        return val;
+      }
+      if (tok === "-") {
+        idx++;
+        return -parseFactor();
+      }
+      idx++;
+      return parseFloat(tok);
+    };
+
+    const result = parseExpr();
+    if (!Number.isFinite(result) || idx !== tokens.length) return null;
+    return Math.round(result * 100) / 100;
+  } catch {
+    return null;
+  }
+}
