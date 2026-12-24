@@ -6,6 +6,7 @@ import {
   Cloud,
   Download,
   Eye,
+  Fingerprint,
   KeyRound,
   Lock,
   LogIn,
@@ -30,11 +31,14 @@ export default function SettingsPage() {
     t,
     cloudUser,
     syncStatus,
+    biometricSupported,
     openAuthModal,
     updateSettings,
     togglePrivacyMode,
     enablePinLock,
     disablePinLock,
+    enableBiometricUnlock,
+    disableBiometricUnlock,
     syncCloudNow,
     logoutCloud,
     exportEncryptedBackupFile,
@@ -500,6 +504,48 @@ export default function SettingsPage() {
                     <option value="15">{isAr ? "بعد 15 دقيقة" : "After 15 minutes"}</option>
                   </select>
                 </div>
+
+                {/* الفتح السريع بالبصمة / Face ID (WebAuthn) على الأجهزة الداعمة */}
+                {biometricSupported && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-emerald-500/15 pt-3">
+                    <div className="flex items-center gap-2">
+                      <Fingerprint className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                      <span className="text-xs font-semibold text-[var(--text-primary)]">
+                        {isAr ? "الفتح السريع بالبصمة / Face ID" : "Biometric / Face ID Unlock"}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={Boolean(settings.biometricEnabled)}
+                      onClick={async () => {
+                        if (settings.biometricEnabled) {
+                          await disableBiometricUnlock();
+                          showToast(isAr ? "تم إيقاف الفتح بالبصمة" : "Biometric unlock disabled");
+                        } else {
+                          const res = await enableBiometricUnlock();
+                          if (res.ok) {
+                            showToast(
+                              isAr
+                                ? "تم تفعيل الفتح السريع بالبصمة بنجاح"
+                                : "Biometric unlock enabled"
+                            );
+                          } else if (res.error) {
+                            showToast(res.error);
+                          }
+                        }
+                      }}
+                      className={cn(
+                        "min-h-[40px] rounded-xl px-3.5 py-1.5 text-xs font-bold transition",
+                        settings.biometricEnabled
+                          ? "bg-emerald-600 text-white hover:bg-emerald-700"
+                          : "border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:bg-[var(--bg-muted)]"
+                      )}
+                    >
+                      {settings.biometricEnabled ? t.common.enabled : isAr ? "تفعيل البصمة" : "Enable"}
+                    </button>
+                  </div>
+                )}
               </div>
             ) : (
               <form onSubmit={handleEnablePin} className="space-y-2">

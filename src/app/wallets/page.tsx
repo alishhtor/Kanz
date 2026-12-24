@@ -346,11 +346,12 @@ export default function WalletsPage() {
                 const cat = tx.categoryId ? categoryMap.get(tx.categoryId) : undefined;
                 const isPositive = tx.type === "income" || tx.type === "debt_received";
                 return (
-                  <div key={tx.id} className="flex items-center justify-between gap-2 py-2.5">
+                  <div key={tx.id} className="group flex items-center justify-between gap-2 py-2.5">
                     <button
                       type="button"
                       onClick={() => openQuickAddRef.current?.({ editTx: tx })}
-                      className="flex min-h-[44px] min-w-0 flex-1 items-center gap-3 text-start"
+                      aria-label={`${tx.title} — ${t.tx[tx.type]}`}
+                      className="flex min-h-[46px] min-w-0 flex-1 items-center gap-3 text-start"
                     >
                       <span
                         aria-hidden="true"
@@ -375,7 +376,7 @@ export default function WalletsPage() {
                       <span
                         dir="ltr"
                         className={cn(
-                          "tabular-nums text-sm font-bold",
+                          "tabular-nums inline-block text-sm font-bold [unicode-bidi:isolate]",
                           tx.type === "transfer"
                             ? "text-indigo-500"
                             : isPositive
@@ -387,22 +388,24 @@ export default function WalletsPage() {
                           ? "••••••"
                           : `${tx.type === "transfer" ? "" : isPositive ? "+" : "-"}${formatMoney(tx.amount, tx.currency, { language: lang })}`}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => openQuickAddRef.current?.({ editTx: tx })}
-                        aria-label={`${t.common.edit}: ${tx.title}`}
-                        className="flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-muted)] hover:text-emerald-600"
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void deleteTransaction(tx.id)}
-                        aria-label={`${t.common.delete}: ${tx.title}`}
-                        className="flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-rose-500/10 hover:text-rose-500"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      <div className="hidden items-center gap-0.5 transition lg:flex lg:opacity-0 lg:group-focus-within:opacity-100 lg:group-hover:opacity-100">
+                        <button
+                          type="button"
+                          onClick={() => openQuickAddRef.current?.({ editTx: tx })}
+                          aria-label={`${t.common.edit}: ${tx.title}`}
+                          className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-muted)] hover:text-emerald-600"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void deleteTransaction(tx.id)}
+                          aria-label={`${t.common.delete}: ${tx.title}`}
+                          className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-rose-500/10 hover:text-rose-500"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );

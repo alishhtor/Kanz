@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Delete, Lock, RotateCcw, ShieldCheck } from "lucide-react";
+import { Delete, Fingerprint, Lock, RotateCcw, ShieldCheck } from "lucide-react";
 import { useKanz } from "@/context/KanzProvider";
 import { ConfirmSheet } from "@/components/ui/ConfirmSheet";
 import { triggerHaptic } from "@/lib/utils";
@@ -30,12 +30,20 @@ function writeLockout(state: LockoutState) {
 }
 
 export function PinLockScreen() {
-  const { settings, t, unlockWithPin, resetForgotPinVault } = useKanz();
+  const {
+    settings,
+    t,
+    biometricSupported,
+    unlockWithPin,
+    unlockWithBiometrics,
+    resetForgotPinVault,
+  } = useKanz();
   const isAr = settings.language === "ar";
   const targetLen = settings.pinLength || 6;
 
   const [pin, setPin] = useState("");
   const [error, setError] = useState(false);
+  const [bioLoading, setBioLoading] = useState(false);
   const [lockout, setLockout] = useState<LockoutState>(() => readLockout());
   const [remainingSec, setRemainingSec] = useState(0);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
@@ -93,6 +101,24 @@ export function PinLockScreen() {
     if (isTemporarilyLocked || pin.length < 4) return;
     await attemptUnlock(pin);
   };
+
+  const handleBiometricUnlock = async () => {
+    if (bioLoading) return;
+    setBioLoading(true);
+    setError(false);
+    try {
+      const ok = await unlockWithBiometrics();
+      if (ok) {
+        triggerHaptic(12);
+        writeLockout({ failedAttempts: 0, lockedUntil: 0 });
+      }
+    } finally {
+      setBioLoading(false);
+    }
+  };
+
+  const showBiometricBtn =
+    biometricSupported && Boolean(settings.biometricEnabled && settings.biometricCredentialId);
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-[var(--bg-page)] p-6">
@@ -178,10 +204,28 @@ export function PinLockScreen() {
           </button>
         </div>
 
+        {showBiometricBtn && (
+          <button
+            type="button"
+            disabled={bioLoading}
+            onClick={() => void handleBiometricUnlock()}
+            className="mt-4 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-xs font-bold text-emerald-700 transition hover:bg-emerald-500/18 active:scale-[0.98] disabled:opacity-50 dark:text-emerald-300"
+          >
+            <Fingerprint className="h-5 w-5" />
+            <span>
+              {bioLoading
+                ? "..."
+                : isAr
+                  ? "الفتح السريع بالبصمة / Face ID"
+                  : "Unlock with Biometrics / Face ID"}
+            </span>
+          </button>
+        )}
+
         <button
           type="button"
           onClick={() => setResetConfirmOpen(true)}
-          className="mt-5 inline-flex min-h-[44px] items-center gap-1.5 px-3 text-xs font-semibold text-[var(--text-secondary)] hover:text-rose-500"
+          className="mt-4 inline-flex min-h-[44px] items-center gap-1.5 px-3 text-xs font-semibold text-[var(--text-secondary)] hover:text-rose-500"
         >
           <RotateCcw className="h-3.5 w-3.5" />
           <span>{isAr ? "نسيت رمز الـ PIN؟ تصفير الخزنة المحلية" : "Forgot PIN? Reset local vault"}</span>

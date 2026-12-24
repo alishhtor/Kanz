@@ -4,6 +4,12 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { usePathname } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
 import {
+  clearBiometricStorage,
+  isBiometricAvailable,
+  registerBiometricUnlock,
+  verifyBiometricAndUnlock,
+} from "@/lib/crypto/biometric-auth";
+import {
   clearStoredLocalMasterKeys,
   decryptBackupWithPassword,
   encryptBackupWithPassword,
@@ -78,7 +84,11 @@ interface KanzContextValue {
   settings: KanzSettings;
   t: TranslationDict;
   isLocked: boolean;
+  biometricSupported: boolean;
   unlockWithPin: (pin: string) => Promise<boolean>;
+  unlockWithBiometrics: () => Promise<boolean>;
+  enableBiometricUnlock: () => Promise<{ ok: boolean; error?: string }>;
+  disableBiometricUnlock: () => Promise<void>;
   resetForgotPinVault: () => Promise<void>;
   cloudConfigured: boolean;
   cloudUser: User | null;
@@ -146,6 +156,7 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
   const [budgets, setBudgets] = useState<Budget[]>([]);
   const [settings, setSettings] = useState<KanzSettings>(createDefaultSettings);
   const [isLocked, setIsLocked] = useState(false);
+  const [biometricSupported, setBiometricSupported] = useState(false);
 
   const [cloudUser, setCloudUser] = useState<User | null>(null);
   const [syncStatus, setSyncStatus] = useState<"idle" | "syncing" | "synced" | "error">("idle");
@@ -321,6 +332,9 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
     }
 
     void init();
+    void isBiometricAvailable().then((ok) => {
+      if (active) setBiometricSupported(ok);
+    });
     return () => {
       active = false;
     };
@@ -467,17 +481,75 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
       if (masterKeyRef.current) {
         await saveLocalMasterKey(masterKeyRef.current);
       }
+      await clearBiometricStorage();
       await updateSettings({
         pinEnabled: false,
         pinLength: undefined,
         pinHash: undefined,
         pinSalt: undefined,
+        biometricEnabled: false,
+        biometricCredentialId: undefined,
       });
       setIsLocked(false);
       return { ok: true };
     },
     [settings.language, settings.pinHash, settings.pinSalt, updateSettings]
   );
+
+  const enableBiometricUnlock = useCallback(async (): Promise<{ ok: boolean; error?: string }> => {
+    if (!biometricSupported) {
+      return {
+        ok: false,
+        error:
+          settings.language === "ar"
+            ? "هذا الجهاز أو المتصفح لا يدعم المصادقة البيومترية"
+            : "Biometric unlock is not supported on this device",
+      };
+    }
+    if (!masterKeyRef.current) {
+      masterKeyRef.current = (await getOrCreateLocalMasterKey()) || (await generateAesKey());
+    }
+    try {
+      const { credentialId } = await registerBiometricUnlock(
+        masterKeyRef.current,
+        settings.ownerDisplayName
+      );
+      await updateSettings({
+        biometricEnabled: true,
+        biometricCredentialId: credentialId,
+      });
+      return { ok: true };
+    } catch {
+      return {
+        ok: false,
+        error:
+          settings.language === "ar"
+            ? "تم إلغاء تفعيل البصمة أو تعذر التحقق"
+            : "Biometric registration was cancelled or failed",
+      };
+    }
+  }, [biometricSupported, settings.language, settings.ownerDisplayName, updateSettings]);
+
+  const disableBiometricUnlock = useCallback(async () => {
+    await clearBiometricStorage();
+    await updateSettings({
+      biometricEnabled: false,
+      biometricCredentialId: undefined,
+    });
+  }, [updateSettings]);
+
+  const unlockWithBiometrics = useCallback(async (): Promise<boolean> => {
+    if (!settings.biometricEnabled || !settings.biometricCredentialId) return false;
+    try {
+      const key = await verifyBiometricAndUnlock(settings.biometricCredentialId);
+      if (!key) return false;
+      masterKeyRef.current = key;
+      setIsLocked(false);
+      return true;
+    } catch {
+      return false;
+    }
+  }, [settings.biometricEnabled, settings.biometricCredentialId]);
 
   const unlockWithPin = useCallback(
     async (pin: string): Promise<boolean> => {
@@ -497,6 +569,7 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
 
   const resetForgotPinVault = useCallback(async () => {
     clearStoredLocalMasterKeys();
+    await clearBiometricStorage();
     masterKeyRef.current = await getOrCreateLocalMasterKey();
     await resetToCleanVault();
     await updateSettings({
@@ -504,6 +577,8 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
       pinLength: undefined,
       pinHash: undefined,
       pinSalt: undefined,
+      biometricEnabled: false,
+      biometricCredentialId: undefined,
       onboardingCompleted: false,
     });
     setIsLocked(false);
@@ -959,7 +1034,11 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
     settings,
     t,
     isLocked,
+    biometricSupported,
     unlockWithPin,
+    unlockWithBiometrics,
+    enableBiometricUnlock,
+    disableBiometricUnlock,
     resetForgotPinVault,
     cloudConfigured,
     cloudUser,

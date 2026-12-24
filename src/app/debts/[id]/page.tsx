@@ -438,8 +438,13 @@ export default function ContactLedgerPage() {
                 const rawTx = txMap.get(entry.id);
                 const isGave = entry.type === "debt_given";
                 return (
-                  <div key={entry.id} className="flex items-start justify-between gap-2 py-3.5">
-                    <div className="min-w-0">
+                  <div key={entry.id} className="group flex items-start justify-between gap-2 py-3.5">
+                    <button
+                      type="button"
+                      onClick={() => rawTx && openQuickAddRef.current?.({ editTx: rawTx })}
+                      aria-label={`${entry.title} — ${formatShortDate(entry.date, lang)}`}
+                      className="min-w-0 flex-1 text-start"
+                    >
                       <div className="flex flex-wrap items-center gap-2">
                         <span
                           className={cn(
@@ -462,7 +467,7 @@ export default function ContactLedgerPage() {
                         <p className="mt-0.5 flex items-center gap-1 text-xs text-[var(--text-secondary)]">
                           {rawTx.isPrivateNote && <Lock className="h-3 w-3 text-amber-500" />}
                           <span>
-                            <bdi>{rawTx.notes}</bdi>
+                            <BiDiSafeText text={rawTx.notes} />
                           </span>
                         </p>
                       )}
@@ -471,14 +476,14 @@ export default function ContactLedgerPage() {
                           {t.common.dueDate}: {formatShortDate(entry.dueDate, lang)}
                         </p>
                       )}
-                    </div>
+                    </button>
 
                     <div className="flex shrink-0 items-center gap-1">
                       <div className="text-end">
                         <p
                           dir="ltr"
                           className={cn(
-                            "tabular-nums text-sm font-bold",
+                            "tabular-nums inline-block text-sm font-bold [unicode-bidi:isolate]",
                             isGave
                               ? "text-amber-600 dark:text-amber-400"
                               : "text-emerald-600 dark:text-emerald-400"
@@ -497,24 +502,26 @@ export default function ContactLedgerPage() {
                           })}
                         </p>
                       </div>
-                      {rawTx && (
+                      <div className="no-print hidden items-center gap-0.5 transition lg:flex lg:opacity-0 lg:group-focus-within:opacity-100 lg:group-hover:opacity-100">
+                        {rawTx && (
+                          <button
+                            type="button"
+                            onClick={() => openQuickAddRef.current?.({ editTx: rawTx })}
+                            aria-label={`${t.common.edit}: ${entry.title}`}
+                            className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-muted)] hover:text-emerald-600"
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </button>
+                        )}
                         <button
                           type="button"
-                          onClick={() => openQuickAddRef.current?.({ editTx: rawTx })}
-                          aria-label={`${t.common.edit}: ${entry.title}`}
-                          className="no-print flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-muted)] hover:text-emerald-600"
+                          onClick={() => void deleteTransaction(entry.id)}
+                          aria-label={`${t.common.delete}: ${entry.title}`}
+                          className="flex h-10 w-10 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-rose-500/10 hover:text-rose-500"
                         >
-                          <Pencil className="h-4 w-4" />
+                          <Trash2 className="h-4 w-4" />
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => void deleteTransaction(entry.id)}
-                        aria-label={`${t.common.delete}: ${entry.title}`}
-                        className="no-print flex h-11 w-11 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-rose-500/10 hover:text-rose-500"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      </div>
                     </div>
                   </div>
                 );

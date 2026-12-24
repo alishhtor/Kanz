@@ -194,6 +194,8 @@ export interface KanzSettings {
   pinLength?: number;
   pinHash?: string;
   pinSalt?: string;
+  biometricEnabled?: boolean;
+  biometricCredentialId?: string;
   autoLockMinutes?: AutoLockMinutes;
   ownerDisplayName: string;
   onboardingCompleted?: boolean;
