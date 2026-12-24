@@ -22,6 +22,7 @@ import {
 } from "@/lib/finance/ledger-engine";
 import { ConfirmSheet } from "@/components/ui/ConfirmSheet";
 import { BiDiSafeText, CategoryIcon, CurrencyBadge } from "@/components/ui/CategoryIcon";
+import { DateRangeFilter } from "@/components/ui/DateRangeFilter";
 import { ModalDialog } from "@/components/ui/ModalDialog";
 import {
   ALL_CURRENCY_CODES,
@@ -76,6 +77,8 @@ export default function WalletsPage() {
 
   const [search, setSearch] = useState("");
   const [filterWalletId, setFilterWalletId] = useState("all");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
 
   const currentMonth = new Date().toISOString().slice(0, 7);
   const budgetProgress = useMemo(
@@ -95,6 +98,8 @@ export default function WalletsPage() {
       ) {
         return false;
       }
+      if (dateFrom && tx.date < dateFrom) return false;
+      if (dateTo && tx.date > dateTo) return false;
       if (search.trim()) {
         const q = search.toLowerCase();
         return (
@@ -104,7 +109,7 @@ export default function WalletsPage() {
       }
       return true;
     });
-  }, [transactions, filterWalletId, search]);
+  }, [transactions, filterWalletId, dateFrom, dateTo, search]);
 
   const handleCreateWallet = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -302,10 +307,12 @@ export default function WalletsPage() {
           )}
         </section>
 
-        {/* Transactions Log */}
+        {/* Transactions Log + Date Range Filter */}
         <section className="kanz-card rounded-3xl p-5">
-          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <h2 className="text-base font-bold">{t.wallets.transactionsLog}</h2>
+          <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <h2 className="text-base font-bold">
+              {t.wallets.transactionsLog} ({filteredTxs.length})
+            </h2>
             <div className="flex flex-wrap gap-2">
               <div className="relative flex-1 sm:w-52">
                 <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-secondary)]" />
@@ -332,6 +339,18 @@ export default function WalletsPage() {
                 ))}
               </select>
             </div>
+          </div>
+
+          <div className="mb-4">
+            <DateRangeFilter
+              dateFrom={dateFrom}
+              dateTo={dateTo}
+              onChange={({ from, to }) => {
+                setDateFrom(from);
+                setDateTo(to);
+              }}
+              language={lang}
+            />
           </div>
 
           {filteredTxs.length === 0 ? (

@@ -15,7 +15,8 @@ interface ModalDialogProps {
 
 /**
  * حاوية نافذة/درج سفلي تُصيّر عبر createPortal مباشرة داخل document.body
- * لضمان خروجها من أي stacking context خاص بالصفحة وظهورها دائماً فوق الشريط السفلي (z-30)
+ * - تحفظ onClose داخل ref حتى لا يعاد تشغيل useEffect عند كل حرف يُكتب (يحل مشكلة إغلاق لوحة مفاتيح الهاتف نهائياً!)
+ * - تنقل التركيز مرة واحدة فقط عند فتح النافذة (إذا لم يكن هناك حقل مُركّز داخلها)
  */
 export function ModalDialog({
   open,
@@ -26,7 +27,12 @@ export function ModalDialog({
   className,
 }: ModalDialogProps) {
   const panelRef = useRef<HTMLDivElement | null>(null);
+  const onCloseRef = useRef(onClose);
   const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     setMounted(true);
@@ -40,24 +46,29 @@ export function ModalDialog({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
-        onClose();
+        onCloseRef.current();
       }
     };
     window.addEventListener("keydown", onKeyDown);
-    panelRef.current?.focus();
+
+    // نقل التركيز مرة واحدة فقط عند الفتح إذا لم يكن المستخدم قد ركّز على حقل داخل النافذة
+    const activeEl = document.activeElement;
+    if (panelRef.current && (!activeEl || !panelRef.current.contains(activeEl))) {
+      panelRef.current.focus({ preventScroll: true });
+    }
 
     return () => {
       document.body.style.overflow = prevOverflow;
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open || !mounted) return null;
 
   return createPortal(
     <div
       className="fixed inset-0 z-[60] flex items-end justify-center bg-black/60 p-0 backdrop-blur-xs sm:items-center sm:p-4"
-      onClick={onClose}
+      onClick={() => onCloseRef.current()}
     >
       <div
         ref={panelRef}

@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Delete, Fingerprint, Lock, RotateCcw, ShieldCheck } from "lucide-react";
+import { Delete, Fingerprint, RotateCcw, ShieldCheck } from "lucide-react";
 import { useKanz } from "@/context/KanzProvider";
 import { ConfirmSheet } from "@/components/ui/ConfirmSheet";
+import { KanzLogo } from "@/components/ui/KanzLogo";
 import { triggerHaptic } from "@/lib/utils";
 
 const LOCKOUT_KEY = "kanz_pin_lockout_v1";
@@ -123,8 +124,8 @@ export function PinLockScreen() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-[var(--bg-page)] p-6">
       <div className="kanz-card w-full max-w-sm rounded-3xl p-7 text-center">
-        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-600/12 text-emerald-600 dark:text-emerald-400">
-          <Lock className="h-7 w-7" />
+        <div className="mx-auto mb-4 flex justify-center">
+          <KanzLogo size={56} className="shadow-lg" />
         </div>
         <h1 className="text-xl font-bold">{t.appName}</h1>
         <p className="mt-1 text-sm text-[var(--text-secondary)]">

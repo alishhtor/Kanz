@@ -292,6 +292,9 @@ describe("Kanz Multi-Currency Wallet & Debt Ledger Engine", () => {
   it("converts USD <-> IQD and evaluates quick math expressions safely", () => {
     expect(convertCurrency(100, "USD", "IQD", 1500)).toBe(150_000);
     expect(evaluateSafeMath("25000 + 15000 * 2")).toBe(55_000);
+    expect(evaluateSafeMath("25,000 − 5,000")).toBe(20_000);
+    expect(evaluateSafeMath("25,000×2")).toBe(50_000);
+    expect(evaluateSafeMath("25,000+")).toBe(25_000);
     expect(evaluateSafeMath("١٠٠٠٠ + ٥٠٠٠")).toBe(15_000);
     expect(evaluateSafeMath("alert(1)")).toBeNull();
   });

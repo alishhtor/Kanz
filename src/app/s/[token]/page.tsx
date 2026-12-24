@@ -5,13 +5,10 @@ import { useParams } from "next/navigation";
 import {
   CheckCircle2,
   Languages,
-  Lock,
   Moon,
   Printer,
-  Radio,
   Search,
   ShieldAlert,
-  ShieldCheck,
   Sun,
 } from "lucide-react";
 import {
@@ -22,6 +19,9 @@ import {
 import { formatMoney } from "@/lib/finance/ledger-engine";
 import { getTranslations } from "@/lib/i18n/translations";
 import { BiDiSafeText, ContactAvatar } from "@/components/ui/CategoryIcon";
+import { DateRangeFilter } from "@/components/ui/DateRangeFilter";
+import { KanzLogo } from "@/components/ui/KanzLogo";
+import { PrintableStatement } from "@/components/statement/PrintableStatement";
 import {
   fetchSharedLedgerCiphertext,
   subscribeToSharedLedger,
@@ -42,6 +42,8 @@ export default function SharedLiveLedgerPage() {
   const [lastUpdated, setLastUpdated] = useState<string>("");
   const [search, setSearch] = useState("");
   const [currencyFilter, setCurrencyFilter] = useState<string>("all");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
 
   const t = getTranslations(lang);
   const isAr = lang === "ar";
@@ -50,10 +52,12 @@ export default function SharedLiveLedgerPage() {
     const html = document.documentElement;
     html.lang = lang;
     html.dir = lang === "ar" ? "rtl" : "ltr";
-    document.title = t.appTitle;
+    document.title = ledger
+      ? `${isAr ? "كشف حساب" : "Statement"} — ${ledger.contactName}`
+      : t.appTitle;
     if (dark) html.classList.add("dark");
     else html.classList.remove("dark");
-  }, [lang, dark, t.appTitle]);
+  }, [lang, dark, t.appTitle, ledger, isAr]);
 
   const decryptRecord = useCallback(async (record: StoredSharedRecord | null) => {
     if (!record || !record.is_active) {
@@ -117,6 +121,8 @@ export default function SharedLiveLedgerPage() {
     if (!ledger) return [];
     return ledger.entries.filter((entry) => {
       if (currencyFilter !== "all" && entry.currency !== currencyFilter) return false;
+      if (dateFrom && entry.date < dateFrom) return false;
+      if (dateTo && entry.date > dateTo) return false;
       if (search.trim()) {
         const q = search.toLowerCase();
         return (
@@ -126,16 +132,18 @@ export default function SharedLiveLedgerPage() {
       }
       return true;
     });
-  }, [ledger, currencyFilter, search]);
+  }, [ledger, currencyFilter, dateFrom, dateTo, search]);
 
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[var(--bg-page)] p-6">
         <div className="flex flex-col items-center gap-3 text-center">
-          <div className="kanz-hero-vault flex h-15 w-15 animate-pulse items-center justify-center rounded-2xl text-amber-300 shadow-lg">
-            <Lock className="h-7 w-7" />
+          <div className="animate-pulse">
+            <KanzLogo size={60} className="shadow-xl" />
           </div>
-          <p className="text-sm font-bold">{t.sharedPage.decrypting}</p>
+          <p className="text-sm font-bold text-[var(--text-secondary)]">
+            {isAr ? "جارٍ تحميل كشف الحساب..." : "Loading statement..."}
+          </p>
         </div>
       </div>
     );
@@ -163,16 +171,29 @@ export default function SharedLiveLedgerPage() {
 
   return (
     <div className="min-h-screen bg-[var(--bg-page)] text-[var(--text-primary)]">
-      <div className="animate-kanz-fade mx-auto max-w-3xl px-4 py-6 sm:px-6">
-        <header className="no-print mb-5 flex flex-wrap items-center justify-between gap-2">
+      {/* A4 Compact Print Table (يظهر فقط عند الطباعة) */}
+      <PrintableStatement
+        perspective="client"
+        ownerName={ledger.ownerName}
+        contactName={ledger.contactName}
+        entries={filteredEntries}
+        balancesByCurrency={ledger.balancesByCurrency}
+        dateFrom={dateFrom}
+        dateTo={dateTo}
+        language={lang}
+      />
+
+      {/* Clean Minimal Client View */}
+      <div className="no-print animate-kanz-fade mx-auto max-w-3xl px-4 py-5 sm:px-6">
+        {/* Minimal Top Bar */}
+        <header className="mb-5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <div className="kanz-hero-vault flex h-10 w-10 items-center justify-center rounded-xl text-amber-300 shadow-sm">
-              <ShieldCheck className="h-5 w-5" />
-            </div>
+            <KanzLogo size={38} className="shadow-xs" />
             <div>
-              <div className="text-sm font-bold">{t.appName}</div>
-              <div className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-                {t.sharedPage.readOnlyBadge}
+              <div className="text-sm font-bold leading-tight">{ledger.ownerName}</div>
+              <div className="flex items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                <span>{isAr ? "كشف حساب محدّث" : "Live Statement"}</span>
               </div>
             </div>
           </div>
@@ -184,7 +205,7 @@ export default function SharedLiveLedgerPage() {
               className="kanz-card inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold hover:bg-[var(--bg-muted)]"
             >
               <Printer className="h-4 w-4" />
-              <span>{t.common.printPdf}</span>
+              <span>{isAr ? "طباعة" : "Print"}</span>
             </button>
             <button
               type="button"
@@ -206,57 +227,81 @@ export default function SharedLiveLedgerPage() {
           </div>
         </header>
 
-        {/* Official Statement Hero Card */}
-        <section className="print-card kanz-hero-vault mb-5 overflow-hidden rounded-[2rem] p-6 text-white shadow-xl">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/12 px-3 py-1 text-[11px] font-bold text-emerald-100 backdrop-blur-md">
-              <Radio className="h-3.5 w-3.5 animate-pulse text-emerald-300" />
-              {t.sharedPage.liveListening}
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-black/25 px-3 py-1 text-[11px] font-bold text-amber-200">
-              <Lock className="h-3 w-3" />
-              {t.sharedPage.encryptedEndToEnd}
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5">
-              <ContactAvatar name={ledger.contactName} kind={ledger.contactKind} size="lg" />
+        {/* Focused Client Balance Summary — واضح تماماً للزبون: عليك أم لك */}
+        <section className="kanz-card mb-5 rounded-[1.75rem] p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <ContactAvatar name={ledger.contactName} kind={ledger.contactKind} size="md" />
               <div>
-                <p className="text-xs text-emerald-100/75">{t.sharedPage.statementFor}</p>
-                <h1 className="text-xl font-bold sm:text-2xl">{ledger.contactName}</h1>
-                <p className="mt-0.5 text-xs text-emerald-100/80">
-                  {t.sharedPage.managedBy}:{" "}
-                  <strong className="text-white">{ledger.ownerName}</strong>
-                </p>
+                <h1 className="text-lg font-bold sm:text-xl">{ledger.contactName}</h1>
+                {lastUpdated && (
+                  <p className="text-[11px] text-[var(--text-secondary)]">
+                    {isAr ? "آخر تحديث:" : "Updated:"} {formatDateTime(lastUpdated, lang)}
+                  </p>
+                )}
               </div>
             </div>
-
-            {lastUpdated && (
-              <p className="text-[11px] text-emerald-100/75">
-                {t.sharedPage.lastUpdated}: {formatDateTime(lastUpdated, lang)}
-              </p>
-            )}
           </div>
 
-          <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
             {nonZeroBalances.length === 0 ? (
-              <div className="col-span-full flex items-center justify-center gap-2 rounded-2xl bg-white/12 p-4 text-center backdrop-blur-md">
-                <CheckCircle2 className="h-5 w-5 text-emerald-300" />
-                <p className="text-sm font-bold">{t.sharedPage.fullySettled}</p>
+              <div className="col-span-full flex items-center justify-center gap-2 rounded-2xl border border-emerald-500/25 bg-emerald-500/10 p-4 text-emerald-700 dark:text-emerald-300">
+                <CheckCircle2 className="h-5 w-5" />
+                <p className="text-sm font-bold">
+                  {isAr ? "حسابك مسدّد بالكامل (0)" : "Your account is fully settled (0)"}
+                </p>
               </div>
             ) : (
               nonZeroBalances.map(([curr, val]) => {
+                // val > 0 في كشف المالك يعني للمالك عند الزبون => بالنسبة للزبون: «عليك (مطلوب منك)»
+                // val < 0 في كشف المالك يعني على المالك للزبون => بالنسبة للزبون: «لك (رصيدك الدائن)»
                 const clientOwes = val > 0;
                 return (
                   <div
                     key={curr}
-                    className="rounded-2xl bg-white/12 p-4 ring-1 ring-white/15 backdrop-blur-md"
+                    className={cn(
+                      "rounded-2xl border p-4",
+                      clientOwes
+                        ? "border-rose-500/30 bg-rose-500/10"
+                        : "border-emerald-500/30 bg-emerald-500/10"
+                    )}
                   >
-                    <p className="text-xs font-semibold text-emerald-100/85">
-                      {clientOwes ? t.sharedPage.youOweOwner : t.sharedPage.ownerOwesYou}
-                    </p>
-                    <p className="tabular-nums mt-1 text-2xl font-bold" dir="ltr">
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={cn(
+                          "rounded-lg px-2.5 py-0.5 text-xs font-bold",
+                          clientOwes
+                            ? "bg-rose-500/20 text-rose-700 dark:text-rose-300"
+                            : "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
+                        )}
+                      >
+                        {clientOwes
+                          ? isAr
+                            ? "عليك (مطلوب منك)"
+                            : "You Owe"
+                          : isAr
+                            ? "لك (رصيدك الدائن)"
+                            : "Owed to You"}
+                      </span>
+                      <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
+                        {clientOwes
+                          ? isAr
+                            ? `لصالح ${ledger.ownerName}`
+                            : `to ${ledger.ownerName}`
+                          : isAr
+                            ? `عند ${ledger.ownerName}`
+                            : `from ${ledger.ownerName}`}
+                      </span>
+                    </div>
+                    <p
+                      dir="ltr"
+                      className={cn(
+                        "tabular-nums mt-2.5 text-2xl font-bold",
+                        clientOwes
+                          ? "text-rose-600 dark:text-rose-400"
+                          : "text-emerald-600 dark:text-emerald-400"
+                      )}
+                    >
                       {formatMoney(Math.abs(val), curr, { language: lang })}
                     </p>
                   </div>
@@ -266,21 +311,21 @@ export default function SharedLiveLedgerPage() {
           </div>
         </section>
 
-        {/* Entries Feed */}
-        <section className="print-card kanz-card rounded-3xl p-5">
-          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        {/* Entries List + Date Range Filter */}
+        <section className="kanz-card rounded-3xl p-5">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-bold">
-              {t.debts.statementTitle} ({filteredEntries.length})
+              {isAr ? "الحركات" : "Transactions"} ({filteredEntries.length})
             </h2>
 
-            <div className="no-print flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {availableCurrencies.length > 1 && (
                 <div className="flex rounded-xl bg-[var(--bg-muted)] p-1">
                   <button
                     type="button"
                     onClick={() => setCurrencyFilter("all")}
                     className={cn(
-                      "min-h-[36px] rounded-lg px-3 py-1 text-xs font-bold",
+                      "min-h-[34px] rounded-lg px-3 py-1 text-xs font-bold",
                       currencyFilter === "all" && "bg-[var(--bg-card)] shadow-2xs"
                     )}
                   >
@@ -292,7 +337,7 @@ export default function SharedLiveLedgerPage() {
                       type="button"
                       onClick={() => setCurrencyFilter(c)}
                       className={cn(
-                        "min-h-[36px] rounded-lg px-3 py-1 text-xs font-bold",
+                        "min-h-[34px] rounded-lg px-3 py-1 text-xs font-bold",
                         currencyFilter === c && "bg-[var(--bg-card)] shadow-2xs"
                       )}
                     >
@@ -302,7 +347,7 @@ export default function SharedLiveLedgerPage() {
                 </div>
               )}
 
-              <div className="relative flex-1 sm:w-48">
+              <div className="relative w-44 sm:w-48">
                 <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-secondary)]" />
                 <input
                   type="text"
@@ -310,10 +355,22 @@ export default function SharedLiveLedgerPage() {
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder={t.common.search}
-                  className="min-h-[44px] w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 py-1.5 pe-3 ps-9 text-xs outline-none focus:border-emerald-500"
+                  className="min-h-[40px] w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 py-1.5 pe-3 ps-9 text-xs outline-none focus:border-emerald-500"
                 />
               </div>
             </div>
+          </div>
+
+          <div className="mb-4">
+            <DateRangeFilter
+              dateFrom={dateFrom}
+              dateTo={dateTo}
+              onChange={({ from, to }) => {
+                setDateFrom(from);
+                setDateTo(to);
+              }}
+              language={lang}
+            />
           </div>
 
           {filteredEntries.length === 0 ? (
@@ -323,22 +380,42 @@ export default function SharedLiveLedgerPage() {
           ) : (
             <div className="divide-y divide-[var(--border-subtle)]">
               {filteredEntries.map((entry) => {
-                const isDebitToClient = entry.type === "debt_given";
+                // debt_given = المالك أعطى/سجل على الزبون => عليك
+                // debt_received = الزبون دفع/سدد => لك
+                const isOnClient = entry.type === "debt_given";
+                const rb = entry.runningBalance;
+                const rbLabel =
+                  Math.abs(rb) < 0.001
+                    ? isAr
+                      ? "مسدّد"
+                      : "Settled"
+                    : rb > 0
+                      ? isAr
+                        ? "عليك"
+                        : "You owe"
+                      : isAr
+                        ? "لك"
+                        : "Credit";
+
                 return (
                   <div key={entry.id} className="flex items-start justify-between gap-3 py-3.5">
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span
                           className={cn(
-                            "rounded-lg px-2 py-0.5 text-[10px] font-bold",
-                            isDebitToClient
-                              ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                            "rounded-lg px-2 py-0.5 text-[11px] font-bold",
+                            isOnClient
+                              ? "bg-rose-500/15 text-rose-700 dark:text-rose-300"
                               : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
                           )}
                         >
-                          {isDebitToClient
-                            ? t.sharedPage.gaveToYou
-                            : t.sharedPage.receivedFromYou}
+                          {isOnClient
+                            ? isAr
+                              ? "عليك"
+                              : "Charged"
+                            : isAr
+                              ? "لك (دفعة)"
+                              : "Paid"}
                         </span>
                         <span className="text-xs text-[var(--text-secondary)]">
                           {formatShortDate(entry.date, lang)}
@@ -352,11 +429,6 @@ export default function SharedLiveLedgerPage() {
                           <BiDiSafeText text={entry.notes} />
                         </p>
                       )}
-                      {entry.dueDate && (
-                        <p className="mt-0.5 text-[11px] font-semibold text-amber-600 dark:text-amber-400">
-                          {t.common.dueDate}: {formatShortDate(entry.dueDate, lang)}
-                        </p>
-                      )}
                     </div>
 
                     <div className="shrink-0 text-end">
@@ -365,21 +437,32 @@ export default function SharedLiveLedgerPage() {
                           dir="ltr"
                           className={cn(
                             "tabular-nums inline-block [unicode-bidi:isolate]",
-                            isDebitToClient
-                              ? "text-amber-600 dark:text-amber-400"
+                            isOnClient
+                              ? "text-rose-600 dark:text-rose-400"
                               : "text-emerald-600 dark:text-emerald-400"
                           )}
                         >
                           {formatMoney(entry.amount, entry.currency, { language: lang })}
                         </bdi>
                       </p>
-                      <p className="text-[11px] text-[var(--text-secondary)]">
-                        {t.debts.runningBalance}:{" "}
-                        <bdi dir="ltr" className="tabular-nums inline-block [unicode-bidi:isolate]">
-                          {formatMoney(Math.abs(entry.runningBalance), entry.currency, {
-                            language: lang,
-                          })}
-                        </bdi>
+                      <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+                        {isAr ? "الرصيد:" : "Bal:"}{" "}
+                        <strong
+                          className={cn(
+                            Math.abs(rb) < 0.001
+                              ? "text-emerald-600 dark:text-emerald-400"
+                              : rb > 0
+                                ? "text-rose-600 dark:text-rose-400"
+                                : "text-emerald-600 dark:text-emerald-400"
+                          )}
+                        >
+                          {rbLabel}
+                        </strong>{" "}
+                        {Math.abs(rb) >= 0.001 && (
+                          <bdi dir="ltr" className="tabular-nums inline-block [unicode-bidi:isolate]">
+                            {formatMoney(Math.abs(rb), entry.currency, { language: lang })}
+                          </bdi>
+                        )}
                       </p>
                     </div>
                   </div>

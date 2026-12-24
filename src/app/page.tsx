@@ -38,6 +38,7 @@ export default function DashboardPage() {
     categories,
     settings,
     t,
+    cloudUser,
     canInstallPwa,
     isIosSafari,
     triggerPwaInstall,
@@ -140,8 +141,8 @@ export default function DashboardPage() {
   return (
     <AppShell onOpenQuickAddRef={openQuickAddRef}>
       <div className="space-y-5">
-        {/* Demo Mode Banner */}
-        {settings.isDemoDataLoaded && (
+        {/* Demo Mode Banner (للزوار المحليين فقط — لا يظهر أبداً للحساب الحقيقي المسجّل) */}
+        {!cloudUser && settings.isDemoDataLoaded && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs">
             <span className="inline-flex items-center gap-2 font-bold text-amber-800 dark:text-amber-300">
               <Sparkles className="h-4 w-4 shrink-0" />
@@ -486,13 +487,15 @@ export default function DashboardPage() {
                 >
                   + {t.tx.quickAddTitle}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => void loadDemoData()}
-                  className="min-h-[44px] rounded-xl border border-[var(--border-subtle)] px-4 py-2.5 text-xs font-bold hover:bg-[var(--bg-muted)]"
-                >
-                  {isAr ? "عرض بيانات تجريبية" : "Try Demo Data"}
-                </button>
+                {!cloudUser && (
+                  <button
+                    type="button"
+                    onClick={() => void loadDemoData()}
+                    className="min-h-[44px] rounded-xl border border-[var(--border-subtle)] px-4 py-2.5 text-xs font-bold hover:bg-[var(--bg-muted)]"
+                  >
+                    {isAr ? "عرض بيانات تجريبية" : "Try Demo Data"}
+                  </button>
+                )}
               </div>
             </div>
           ) : (

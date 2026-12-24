@@ -21,7 +21,6 @@ import {
 import { AppShell } from "@/components/layout/AppShell";
 import { useKanz } from "@/context/KanzProvider";
 import { ModalDialog } from "@/components/ui/ModalDialog";
-import { ConfirmSheet } from "@/components/ui/ConfirmSheet";
 import { ALL_CURRENCY_CODES, CURRENCIES, type AppTheme, type AutoLockMinutes, type CurrencyCode } from "@/types/kanz";
 import { cn, formatDateTime, getPasswordStrength } from "@/lib/utils";
 
@@ -44,7 +43,7 @@ export default function SettingsPage() {
     exportEncryptedBackupFile,
     importEncryptedBackupFile,
     loadDemoData,
-    clearDemoData,
+    resetVaultConfirmed,
     showToast,
   } = useKanz();
 
@@ -68,7 +67,12 @@ export default function SettingsPage() {
   const [pendingImportFile, setPendingImportFile] = useState<File | null>(null);
   const [importPass, setImportPass] = useState("");
   const [importErr, setImportErr] = useState<string | null>(null);
-  const [confirmResetVault, setConfirmResetVault] = useState(false);
+
+  // Password-verified vault reset states
+  const [resetModalOpen, setResetModalOpen] = useState(false);
+  const [resetSecretInput, setResetSecretInput] = useState("");
+  const [resetErr, setResetErr] = useState<string | null>(null);
+  const [resetLoading, setResetLoading] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -150,6 +154,34 @@ export default function SettingsPage() {
     }
     setPendingImportFile(null);
     setImportPass("");
+  };
+
+  const handleConfirmVaultReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setResetErr(null);
+
+    if (!cloudUser && !settings.pinEnabled) {
+      const expected = isAr ? "تصفير" : "RESET";
+      if (resetSecretInput.trim().toUpperCase() !== expected.toUpperCase()) {
+        setResetErr(
+          isAr ? `اكتب كلمة «${expected}» للتأكيد` : `Type "${expected}" to confirm`
+        );
+        return;
+      }
+    }
+
+    setResetLoading(true);
+    try {
+      const res = await resetVaultConfirmed(resetSecretInput);
+      if (!res.ok) {
+        setResetErr(res.error || (isAr ? "فشل التحقق" : "Verification failed"));
+        return;
+      }
+      setResetSecretInput("");
+      setResetModalOpen(false);
+    } finally {
+      setResetLoading(false);
+    }
   };
 
   return (
@@ -581,33 +613,53 @@ export default function SettingsPage() {
           </div>
         </section>
 
-        {/* Demo Data Helper */}
+        {/* Vault Management & Danger Zone — إخفاء البيانات التجريبية عند تسجيل الدخول بحساب حقيقي */}
         <section className="kanz-card rounded-3xl p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
-              <Sparkles className="h-5 w-5 text-amber-500" />
+              {cloudUser ? (
+                <Trash2 className="h-5 w-5 text-rose-500" />
+              ) : (
+                <Sparkles className="h-5 w-5 text-amber-500" />
+              )}
               <div>
                 <h2 className="text-sm font-bold">
-                  {isAr ? "بيانات تجريبية وتصفير الخزنة" : "Demo Data & Vault Reset"}
+                  {cloudUser
+                    ? isAr
+                      ? "تصفير الخزنة (منطقة الخطر)"
+                      : "Reset Vault (Danger Zone)"
+                    : isAr
+                      ? "بيانات تجريبية وتصفير الخزنة"
+                      : "Demo Data & Vault Reset"}
                 </h2>
                 <p className="text-xs text-[var(--text-secondary)]">
-                  {isAr
-                    ? "جرّب جميع شاشات كنز والرسوم البيانية ببيانات تجريبية أو صفّر الخزنة للبدء من جديد"
-                    : "Explore all screens with sample data or reset to a clean vault"}
+                  {cloudUser
+                    ? isAr
+                      ? "يمسح جميع الحركات والديون والروابط المشتركة ويتطلب كتابة كلمة مرور حسابك للتأكيد"
+                      : "Clears all transactions, debts, and shared links — requires your account password"
+                    : isAr
+                      ? "جرّب جميع شاشات كنز والرسوم البيانية ببيانات تجريبية أو صفّر الخزنة للبدء من جديد"
+                      : "Explore all screens with sample data or reset to a clean vault"}
                 </p>
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
+              {!cloudUser && (
+                <button
+                  type="button"
+                  onClick={() => void loadDemoData()}
+                  className="min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-4 py-2 text-xs font-bold hover:bg-[var(--bg-muted)]"
+                >
+                  {isAr ? "تحميل بيانات تجريبية" : "Load Demo"}
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => void loadDemoData()}
-                className="min-h-[44px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-4 py-2 text-xs font-bold hover:bg-[var(--bg-muted)]"
-              >
-                {isAr ? "تحميل بيانات تجريبية" : "Load Demo"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmResetVault(true)}
+                onClick={() => {
+                  setResetSecretInput("");
+                  setResetErr(null);
+                  setResetModalOpen(true);
+                }}
                 className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-rose-500/25 bg-rose-500/10 px-4 py-2 text-xs font-bold text-rose-600 hover:bg-rose-500/20"
               >
                 <Trash2 className="h-3.5 w-3.5" />
@@ -792,22 +844,102 @@ export default function SettingsPage() {
         </form>
       </ModalDialog>
 
-      <ConfirmSheet
-        open={confirmResetVault}
-        title={isAr ? "تصفير جميع البيانات المحلية؟" : "Reset all local data?"}
-        description={
-          isAr
-            ? "سيتم مسح جميع الحركات والديون المحلية والبدء بخزنة فارغة نظيفة."
-            : "This clears all local transactions and debts to start fresh."
-        }
-        confirmLabel={isAr ? "نعم، تصفير الخزنة" : "Reset Vault"}
-        cancelLabel={t.common.cancel}
-        onCancel={() => setConfirmResetVault(false)}
-        onConfirm={async () => {
-          setConfirmResetVault(false);
-          await clearDemoData();
-        }}
-      />
+      {/* Password / PIN Confirmed Vault Reset Modal */}
+      <ModalDialog
+        open={resetModalOpen}
+        onClose={() => setResetModalOpen(false)}
+        titleLabel={isAr ? "تأكيد تصفير الخزنة" : "Confirm Vault Reset"}
+        maxWidthClass="max-w-sm"
+      >
+        <form onSubmit={handleConfirmVaultReset} className="space-y-4 p-5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-base font-bold text-rose-600 dark:text-rose-400">
+              {isAr ? "تأكيد تصفير الخزنة" : "Confirm Vault Reset"}
+            </h3>
+            <button
+              type="button"
+              onClick={() => setResetModalOpen(false)}
+              aria-label={t.common.close}
+              className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--bg-muted)]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+            {cloudUser
+              ? isAr
+                ? `سيتم مسح جميع الحركات والديون والروابط الحية نهائياً. أدخل كلمة مرور حسابك (${cloudUser.email}) للتأكيد:`
+                : `This permanently clears all transactions, debts, and live links. Enter your account password (${cloudUser.email}) to confirm:`
+              : settings.pinEnabled
+                ? isAr
+                  ? "سيتم مسح جميع البيانات المحلية نهائياً. أدخل رمز الـ PIN الحالي للتأكيد:"
+                  : "This permanently clears all local data. Enter your current PIN to confirm:"
+                : isAr
+                  ? "سيتم مسح جميع البيانات المحلية نهائياً. اكتب كلمة «تصفير» في الحقل أدناه للتأكيد:"
+                  : 'This permanently clears all local data. Type "RESET" below to confirm:'}
+          </p>
+
+          <input
+            type={cloudUser || settings.pinEnabled ? "password" : "text"}
+            inputMode={!cloudUser && settings.pinEnabled ? "numeric" : "text"}
+            autoComplete={cloudUser ? "current-password" : "off"}
+            dir={cloudUser || settings.pinEnabled ? "ltr" : isAr ? "rtl" : "ltr"}
+            maxLength={!cloudUser && settings.pinEnabled ? 6 : undefined}
+            required
+            aria-label={
+              cloudUser
+                ? isAr
+                  ? "كلمة مرور الحساب"
+                  : "Account password"
+                : settings.pinEnabled
+                  ? isAr
+                    ? "رمز الـ PIN الحالي"
+                    : "Current PIN"
+                  : isAr
+                    ? "كلمة التأكيد"
+                    : "Confirmation word"
+            }
+            value={resetSecretInput}
+            onChange={(e) => {
+              const v =
+                !cloudUser && settings.pinEnabled
+                  ? e.target.value.replace(/\D/g, "")
+                  : e.target.value;
+              setResetSecretInput(v);
+              if (resetErr) setResetErr(null);
+            }}
+            placeholder={
+              cloudUser
+                ? "••••••••"
+                : settings.pinEnabled
+                  ? "••••••"
+                  : isAr
+                    ? "تصفير"
+                    : "RESET"
+            }
+            className="min-h-[46px] w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-muted)]/60 px-3.5 text-sm font-bold outline-none focus:border-rose-500"
+          />
+
+          {resetErr && <p className="text-xs font-bold text-rose-500">{resetErr}</p>}
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => setResetModalOpen(false)}
+              className="min-h-[46px] rounded-2xl border border-[var(--border-subtle)] text-xs font-bold"
+            >
+              {t.common.cancel}
+            </button>
+            <button
+              type="submit"
+              disabled={resetLoading}
+              className="min-h-[46px] rounded-2xl bg-rose-600 text-xs font-bold text-white hover:bg-rose-700 disabled:opacity-50"
+            >
+              {resetLoading ? "..." : isAr ? "تأكيد التصفير" : "Confirm Reset"}
+            </button>
+          </div>
+        </form>
+      </ModalDialog>
     </AppShell>
   );
 }

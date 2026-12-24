@@ -8,7 +8,6 @@ import {
   Languages,
   LogIn,
   Moon,
-  ShieldCheck,
   Sparkles,
   Sun,
   Wallet,
@@ -16,6 +15,7 @@ import {
 import { useKanz } from "@/context/KanzProvider";
 import { CloudAuthModal } from "@/components/auth/CloudAuthModal";
 import { CurrencyBadge } from "@/components/ui/CategoryIcon";
+import { KanzLogo } from "@/components/ui/KanzLogo";
 import { cn } from "@/lib/utils";
 
 export function OnboardingFlow() {
@@ -124,8 +124,8 @@ export function OnboardingFlow() {
           {step === 1 && (
             <div>
               <div className="kanz-hero-vault relative px-6 py-8 text-center text-white">
-                <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-3xl bg-white/12 text-amber-300 shadow-lg ring-1 ring-white/20 backdrop-blur-md">
-                  <ShieldCheck className="h-9 w-9" />
+                <div className="mx-auto mb-4 flex justify-center">
+                  <KanzLogo size={68} className="shadow-xl ring-2 ring-white/20" />
                 </div>
                 <h1 className="text-2xl font-bold tracking-tight">
                   {isAr ? "أهلاً بك في كنز" : "Welcome to Kanz"}

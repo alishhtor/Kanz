@@ -16,12 +16,12 @@ import {
   RotateCcw,
   Search,
   Settings,
-  ShieldCheck,
   Users,
   Wallet,
 } from "lucide-react";
 import { useKanz } from "@/context/KanzProvider";
 import { cn } from "@/lib/utils";
+import { KanzLogo } from "@/components/ui/KanzLogo";
 import { PinLockScreen } from "@/components/security/PinLockScreen";
 import { QuickAddModal } from "@/components/modals/QuickAddModal";
 import { OnboardingFlow } from "@/components/onboarding/OnboardingFlow";
@@ -111,8 +111,8 @@ export function AppShell({
     return (
       <div className="flex min-h-screen items-center justify-center bg-[var(--bg-page)]">
         <div className="flex flex-col items-center gap-3">
-          <div className="kanz-hero-vault flex h-16 w-16 animate-pulse items-center justify-center rounded-3xl text-amber-300 shadow-xl">
-            <ShieldCheck className="h-8 w-8" />
+          <div className="animate-pulse">
+            <KanzLogo size={64} className="shadow-xl" />
           </div>
           <p className="text-sm font-bold tracking-tight text-[var(--text-secondary)]">
             كنز | Kanz
@@ -163,9 +163,7 @@ export function AppShell({
       {/* Desktop Sidebar */}
       <aside className="no-print fixed inset-y-0 start-0 z-30 hidden w-68 flex-col border-e border-[var(--border-subtle)] bg-[var(--bg-card)]/95 px-4 py-5 backdrop-blur-xl lg:flex">
         <Link href="/" className="mb-6 flex items-center gap-3 px-2">
-          <div className="kanz-hero-vault flex h-11 w-11 items-center justify-center rounded-2xl text-amber-300 shadow-md shadow-emerald-900/20">
-            <ShieldCheck className="h-6 w-6" />
-          </div>
+          <KanzLogo size={44} className="shadow-md shadow-emerald-900/20" />
           <div>
             <span className="text-xl font-bold tracking-tight">{t.appName}</span>
             <p className="text-[11px] text-[var(--text-secondary)]">{t.appTagline}</p>
@@ -254,9 +252,7 @@ export function AppShell({
               href="/"
               className="flex min-h-[44px] items-center gap-2.5 lg:hidden"
             >
-              <div className="kanz-hero-vault flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-amber-300 shadow-xs">
-                <ShieldCheck className="h-5 w-5" />
-              </div>
+              <KanzLogo size={40} className="shadow-xs" />
               <div>
                 <div className="text-base font-bold leading-tight">{t.appName}</div>
                 <div className="flex items-center gap-1 text-[10px] font-semibold text-[var(--text-secondary)]">

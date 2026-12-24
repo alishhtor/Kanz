@@ -4,7 +4,6 @@ import React, { useEffect, useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
-  Cloud,
   Copy,
   Eye,
   EyeOff,
@@ -16,6 +15,7 @@ import {
 } from "lucide-react";
 import { useKanz } from "@/context/KanzProvider";
 import { ModalDialog } from "@/components/ui/ModalDialog";
+import { KanzLogo } from "@/components/ui/KanzLogo";
 import { generateRecoveryCode } from "@/lib/crypto/vault-crypto";
 import { cn } from "@/lib/utils";
 
@@ -117,9 +117,7 @@ export function CloudAuthModal({
       <div className="kanz-scroll overflow-y-auto p-6">
         <div className="mb-5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-md shadow-emerald-600/25">
-              <Cloud className="h-5 w-5" />
-            </div>
+            <KanzLogo size={42} className="shadow-md shadow-emerald-600/20" />
             <div>
               <h2 className="text-base font-bold">
                 {isAr ? "الحساب السحابي والمزامنة" : "Cloud Account & Sync"}

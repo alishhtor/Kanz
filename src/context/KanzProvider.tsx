@@ -114,6 +114,7 @@ interface KanzContextValue {
   disablePinLock: (currentPin: string) => Promise<{ ok: boolean; error?: string }>;
   loadDemoData: () => Promise<void>;
   clearDemoData: () => Promise<void>;
+  resetVaultConfirmed: (verificationSecret?: string) => Promise<{ ok: boolean; error?: string }>;
   // Entities
   saveWallet: (wallet: Omit<Wallet, "id" | "createdAt" | "updatedAt"> & { id?: string }) => Promise<Wallet>;
   deleteWallet: (id: string) => Promise<void>;
@@ -605,6 +606,88 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
     );
   }, [refreshAll, settings.language, showToast]);
 
+  // تصفير الخزنة المؤكّد: يشترط التحقق من كلمة مرور الحساب عند تسجيل الدخول السحابي (أو رمز الـ PIN محلياً)
+  const resetVaultConfirmed = useCallback(
+    async (verificationSecret?: string): Promise<{ ok: boolean; error?: string }> => {
+      const isAr = settings.language === "ar";
+
+      if (cloudUser?.email) {
+        if (!verificationSecret || !verificationSecret.trim()) {
+          return {
+            ok: false,
+            error: isAr
+              ? "أدخل كلمة مرور حسابك لتأكيد تصفير الخزنة"
+              : "Enter your account password to confirm vault reset",
+          };
+        }
+        const check = await signInWithEmailPassword(cloudUser.email, verificationSecret);
+        if (check.error) {
+          return {
+            ok: false,
+            error: isAr ? "كلمة مرور الحساب غير صحيحة" : "Incorrect account password",
+          };
+        }
+      } else if (settings.pinEnabled && settings.pinHash && settings.pinSalt) {
+        if (!verificationSecret || !(await verifyPin(verificationSecret, settings.pinHash, settings.pinSalt))) {
+          return {
+            ok: false,
+            error: isAr ? "رمز الـ PIN غير صحيح" : "Incorrect PIN",
+          };
+        }
+      }
+
+      // إبطال جميع الروابط المشتركة النشطة قبل التصفير
+      const existingContacts = await db.contacts.toArray();
+      for (const c of existingContacts) {
+        if (c.shareToken) {
+          await revokeSharedLedgerToken(c.shareToken);
+        }
+      }
+
+      const preservedSettings = {
+        ownerDisplayName: settings.ownerDisplayName,
+        language: settings.language,
+        theme: settings.theme,
+        baseCurrency: settings.baseCurrency,
+        usdToIqdRate: settings.usdToIqdRate,
+        pinEnabled: settings.pinEnabled,
+        pinLength: settings.pinLength,
+        pinHash: settings.pinHash,
+        pinSalt: settings.pinSalt,
+        autoLockMinutes: settings.autoLockMinutes,
+        biometricEnabled: settings.biometricEnabled,
+        biometricCredentialId: settings.biometricCredentialId,
+      };
+
+      await resetToCleanVault();
+      await db.settings.update("main", {
+        ...preservedSettings,
+        onboardingCompleted: true,
+        isDemoDataLoaded: false,
+        updatedAt: new Date().toISOString(),
+      });
+
+      if (cloudUser && masterKeyRef.current) {
+        try {
+          const cleanSnap = await exportFullVaultSnapshot();
+          await pushEncryptedVaultToCloud(cloudUser.id, masterKeyRef.current, cleanSnap);
+          await db.settings.update("main", { lastCloudSyncAt: new Date().toISOString() });
+        } catch (err) {
+          console.warn("Cloud clean vault push error:", err);
+        }
+      }
+
+      await refreshAll();
+      showToast(
+        isAr
+          ? "تم تصفير الخزنة بنجاح — يمكنك البدء من جديد"
+          : "Vault reset successfully — ready to start fresh"
+      );
+      return { ok: true };
+    },
+    [cloudUser, refreshAll, settings, showToast]
+  );
+
   const saveWallet = useCallback(
     async (input: Omit<Wallet, "id" | "createdAt" | "updatedAt"> & { id?: string }) => {
       const now = new Date().toISOString();
@@ -843,15 +926,25 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
         setCloudUser(res.user);
         setSyncStatus("syncing");
         try {
+          // عدم نقل البيانات التجريبية إطلاقاً عند إنشاء حساب حقيقي جديد
+          const currentLocalSettings = await db.settings.get("main");
+          if (currentLocalSettings?.isDemoDataLoaded) {
+            await resetToCleanVault();
+          }
+
           const wrapped = await wrapMasterKeyWithPassword(masterKeyRef.current, password);
           await saveWrappedMasterKey(res.user.id, wrapped);
           if (displayName) {
             await db.settings.update("main", {
               ownerDisplayName: displayName,
               onboardingCompleted: true,
+              isDemoDataLoaded: false,
             });
           } else {
-            await db.settings.update("main", { onboardingCompleted: true });
+            await db.settings.update("main", {
+              onboardingCompleted: true,
+              isDemoDataLoaded: false,
+            });
           }
           const snapshot = await exportFullVaultSnapshot();
           await pushEncryptedVaultToCloud(res.user.id, masterKeyRef.current, snapshot);
@@ -889,11 +982,16 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
           if (cloudSnap) {
             await importFullVaultSnapshot({
               ...cloudSnap,
-              settings: { ...cloudSnap.settings, onboardingCompleted: true },
+              settings: { ...cloudSnap.settings, onboardingCompleted: true, isDemoDataLoaded: false },
             });
             await refreshAll();
           }
         } else {
+          // تنظيف البيانات التجريبية قبل أول مزامنة لحساب حقيقي
+          const currentLocalSettings = await db.settings.get("main");
+          if (currentLocalSettings?.isDemoDataLoaded) {
+            await resetToCleanVault();
+          }
           if (!masterKeyRef.current) {
             masterKeyRef.current = (await getOrCreateLocalMasterKey()) || (await generateAesKey());
           }
@@ -1061,6 +1159,7 @@ export function KanzProvider({ children }: { children: React.ReactNode }) {
     disablePinLock,
     loadDemoData,
     clearDemoData,
+    resetVaultConfirmed,
     saveWallet,
     deleteWallet,
     saveContact,

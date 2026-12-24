@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Building2, Calculator, Lock, Plus, Trash2, User, X } from "lucide-react";
 import { useKanz } from "@/context/KanzProvider";
 import {
@@ -61,9 +61,18 @@ export function QuickAddModal({ open, options, onClose }: QuickAddModalProps) {
   const [newContactKind, setNewContactKind] = useState<ContactKind>("individual");
 
   const activeWallets = useMemo(() => wallets.filter((w) => !w.isArchived), [wallets]);
+  const amountInputRef = useRef<HTMLInputElement | null>(null);
+  const wasOpenRef = useRef(false);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      wasOpenRef.current = false;
+      return;
+    }
+    // التهيئة تتم مرة واحدة فقط عند فتح النافذة (حتى لا تنمسح الحقول عند إضافة جهة اتصال جديدة داخل النافذة)
+    if (wasOpenRef.current) return;
+    wasOpenRef.current = true;
+
     setInlineContactOpen(false);
     setNewContactName("");
 
@@ -168,6 +177,32 @@ export function QuickAddModal({ open, options, onClose }: QuickAddModalProps) {
     setNewContactName("");
     setInlineContactOpen(false);
     showToast(isAr ? `تمت إضافة ${created.name}` : `Added ${created.name}`);
+  };
+
+  const handleCalcOp = (op: "+" | "-" | "×" | "÷" | "=" | "C") => {
+    triggerHaptic(6);
+    if (op === "C") {
+      setAmountExpr("");
+      amountInputRef.current?.focus();
+      return;
+    }
+    if (op === "=") {
+      const val = evaluateSafeMath(amountExpr);
+      if (val !== null) {
+        setAmountExpr(formatLiveMathInput(String(val)));
+      }
+      amountInputRef.current?.focus();
+      return;
+    }
+    setAmountExpr((prev) => {
+      const trimmed = prev.trim();
+      if (!trimmed) return "";
+      if (/[+\-×÷*/]$/.test(trimmed)) {
+        return trimmed.slice(0, -1) + op;
+      }
+      return `${trimmed}${op}`;
+    });
+    amountInputRef.current?.focus();
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -319,6 +354,7 @@ export function QuickAddModal({ open, options, onClose }: QuickAddModalProps) {
           </div>
 
           <input
+            ref={amountInputRef}
             id="kanz-amount-input"
             type="text"
             inputMode="decimal"
@@ -339,8 +375,31 @@ export function QuickAddModal({ open, options, onClose }: QuickAddModalProps) {
             </p>
           )}
 
+          {/* شريط أزرار الحاسبة السريعة (+ − × ÷ =) لتعمل بسلاسة تامة على لوحة مفاتيح الهاتف الرقمية */}
+          <div className="mt-3 grid grid-cols-6 gap-1.5" dir="ltr">
+            {(["+", "-", "×", "÷", "=", "C"] as const).map((op) => (
+              <button
+                key={op}
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => handleCalcOp(op)}
+                aria-label={`Calculator ${op}`}
+                className={cn(
+                  "min-h-[38px] rounded-xl text-sm font-bold transition active:scale-95",
+                  op === "="
+                    ? "bg-emerald-600 text-white hover:bg-emerald-700"
+                    : op === "C"
+                      ? "bg-rose-500/15 text-rose-600 hover:bg-rose-500/25 dark:text-rose-400"
+                      : "border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:border-emerald-500/50"
+                )}
+              >
+                {op === "-" ? "−" : op}
+              </button>
+            ))}
+          </div>
+
           {/* Wrapped Quick Preset Chips — بدون قصّ على الهاتف */}
-          <div className="mt-3 flex flex-wrap justify-center gap-1.5">
+          <div className="mt-2.5 flex flex-wrap justify-center gap-1.5">
             {presets.map((val) => (
               <button
                 key={val}

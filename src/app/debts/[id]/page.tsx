@@ -32,7 +32,9 @@ import {
 } from "@/lib/finance/ledger-engine";
 import { BiDiSafeText, ContactAvatar } from "@/components/ui/CategoryIcon";
 import { ConfirmSheet } from "@/components/ui/ConfirmSheet";
+import { DateRangeFilter } from "@/components/ui/DateRangeFilter";
 import { QrCodeDisplay } from "@/components/ui/QrCodeDisplay";
+import { PrintableStatement } from "@/components/statement/PrintableStatement";
 import { cn, formatShortDate } from "@/lib/utils";
 import type { CurrencyCode } from "@/types/kanz";
 
@@ -57,6 +59,8 @@ export default function ContactLedgerPage() {
   const openQuickAddRef = useRef<((opts?: QuickAddTriggerOptions) => void) | null>(null);
   const [confirmDeleteContact, setConfirmDeleteContact] = useState(false);
   const [showQr, setShowQr] = useState(false);
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
 
   const isAr = settings.language === "ar";
   const lang = settings.language;
@@ -77,6 +81,15 @@ export default function ContactLedgerPage() {
   }, [contact, transactions, settings.ownerDisplayName]);
 
   const txMap = useMemo(() => new Map(transactions.map((tx) => [tx.id, tx])), [transactions]);
+
+  const filteredEntries = useMemo(() => {
+    if (!ledger) return [];
+    return ledger.entries.filter((entry) => {
+      if (dateFrom && entry.date < dateFrom) return false;
+      if (dateTo && entry.date > dateTo) return false;
+      return true;
+    });
+  }, [ledger, dateFrom, dateTo]);
 
   if (!contact || !ledger) {
     return (
@@ -132,7 +145,20 @@ export default function ContactLedgerPage() {
 
   return (
     <AppShell onOpenQuickAddRef={openQuickAddRef}>
-      <div className="space-y-5">
+      {/* A4 Compact Accounting Statement (يظهر فقط عند الطباعة — جدول مضغوط وواضح بأكبر عدد حركات في ورقة واحدة) */}
+      <PrintableStatement
+        perspective="owner"
+        ownerName={settings.ownerDisplayName}
+        contactName={contact.name}
+        contactPhone={contact.phone}
+        entries={filteredEntries}
+        balancesByCurrency={ledger.balancesByCurrency}
+        dateFrom={dateFrom}
+        dateTo={dateTo}
+        language={lang}
+      />
+
+      <div className="no-print space-y-5">
         {/* Top Action Bar */}
         <div className="no-print flex flex-wrap items-center justify-between gap-2">
           <Link
@@ -442,15 +468,31 @@ export default function ContactLedgerPage() {
           )}
         </section>
 
-        {/* Ledger Entries Statement */}
-        <section className="print-card kanz-card rounded-3xl p-5">
-          <h2 className="mb-4 text-base font-bold">{t.debts.statementTitle}</h2>
+        {/* Ledger Entries Statement + Date Range Filter */}
+        <section className="kanz-card rounded-3xl p-5">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-bold">
+              {t.debts.statementTitle} ({filteredEntries.length})
+            </h2>
+          </div>
 
-          {ledger.entries.length === 0 ? (
+          <div className="mb-4">
+            <DateRangeFilter
+              dateFrom={dateFrom}
+              dateTo={dateTo}
+              onChange={({ from, to }) => {
+                setDateFrom(from);
+                setDateTo(to);
+              }}
+              language={lang}
+            />
+          </div>
+
+          {filteredEntries.length === 0 ? (
             <p className="py-8 text-center text-sm text-[var(--text-secondary)]">{t.common.noData}</p>
           ) : (
             <div className="divide-y divide-[var(--border-subtle)]">
-              {ledger.entries.map((entry) => {
+              {filteredEntries.map((entry) => {
                 const rawTx = txMap.get(entry.id);
                 const isGave = entry.type === "debt_given";
                 return (

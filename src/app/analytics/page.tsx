@@ -17,6 +17,7 @@ import {
 } from "recharts";
 import { AppShell } from "@/components/layout/AppShell";
 import { useKanz } from "@/context/KanzProvider";
+import { DateRangeFilter } from "@/components/ui/DateRangeFilter";
 import {
   calculateDebtSummary,
   convertCurrency,
@@ -32,8 +33,48 @@ export default function AnalyticsPage() {
   const lang = settings.language;
 
   const [rangeMode, setRangeMode] = useState<"active" | "6m">("active");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const hasCustomDateRange = Boolean(dateFrom || dateTo);
+
+  const scopedTransactions = useMemo(() => {
+    if (!dateFrom && !dateTo) return transactions;
+    return transactions.filter((tx) => {
+      if (dateFrom && tx.date < dateFrom) return false;
+      if (dateTo && tx.date > dateTo) return false;
+      return true;
+    });
+  }, [transactions, dateFrom, dateTo]);
 
   const allSixMonthsData = useMemo(() => {
+    if (hasCustomDateRange) {
+      const map = new Map<string, { key: string; label: string; income: number; expense: number }>();
+      for (const tx of scopedTransactions) {
+        if (tx.type !== "income" && tx.type !== "expense") continue;
+        const ym = tx.date.slice(0, 7);
+        if (!map.has(ym)) {
+          const [y, m] = ym.split("-").map(Number);
+          const d = new Date(y, (m || 1) - 1, 1);
+          const label = new Intl.DateTimeFormat(isAr ? "ar-IQ-u-nu-latn" : "en-US", {
+            month: "short",
+            year: "2-digit",
+          }).format(d);
+          map.set(ym, { key: ym, label, income: 0, expense: 0 });
+        }
+        const bucket = map.get(ym)!;
+        const inBase = convertCurrency(
+          tx.amount,
+          tx.currency,
+          settings.baseCurrency,
+          settings.usdToIqdRate,
+          settings.exchangeRatesToUsd
+        );
+        if (tx.type === "income") bucket.income = Math.round((bucket.income + inBase) * 100) / 100;
+        if (tx.type === "expense") bucket.expense = Math.round((bucket.expense + inBase) * 100) / 100;
+      }
+      return Array.from(map.values()).sort((a, b) => a.key.localeCompare(b.key));
+    }
+
     const months: Array<{ key: string; label: string; income: number; expense: number }> = [];
     const now = new Date();
     for (let i = 5; i >= 0; i--) {
@@ -45,7 +86,7 @@ export default function AnalyticsPage() {
       months.push({ key, label, income: 0, expense: 0 });
     }
 
-    for (const tx of transactions) {
+    for (const tx of scopedTransactions) {
       if (tx.type !== "income" && tx.type !== "expense") continue;
       const ym = tx.date.slice(0, 7);
       const bucket = months.find((m) => m.key === ym);
@@ -62,19 +103,20 @@ export default function AnalyticsPage() {
     }
 
     return months;
-  }, [transactions, settings, isAr]);
+  }, [scopedTransactions, hasCustomDateRange, settings, isAr]);
 
   const cashflowData = useMemo(() => {
+    if (hasCustomDateRange) return allSixMonthsData;
     if (rangeMode === "6m") return allSixMonthsData;
     const active = allSixMonthsData.filter((m) => m.income > 0 || m.expense > 0);
     return active.length > 0 ? active : allSixMonthsData.slice(-3);
-  }, [allSixMonthsData, rangeMode]);
+  }, [allSixMonthsData, rangeMode, hasCustomDateRange]);
 
   const categoryBreakdown = useMemo(() => {
     const catMap = new Map(categories.map((c) => [c.id, c]));
     const totals = new Map<string, number>();
 
-    for (const tx of transactions) {
+    for (const tx of scopedTransactions) {
       if (tx.type !== "expense") continue;
       const key = tx.categoryId || "cat_other_exp";
       const inBase = convertCurrency(
@@ -98,7 +140,7 @@ export default function AnalyticsPage() {
         };
       })
       .sort((a, b) => b.value - a.value);
-  }, [transactions, categories, settings, isAr]);
+  }, [scopedTransactions, categories, settings, isAr]);
 
   const debtSummary = useMemo(
     () => calculateDebtSummary(contacts, transactions, settings),
@@ -143,36 +185,52 @@ export default function AnalyticsPage() {
           </section>
         ) : (
           <>
+            {/* Date Range Filter for Analytics */}
+            <section className="kanz-card rounded-3xl p-4">
+              <DateRangeFilter
+                dateFrom={dateFrom}
+                dateTo={dateTo}
+                onChange={({ from, to }) => {
+                  setDateFrom(from);
+                  setDateTo(to);
+                }}
+                language={lang}
+                compact
+              />
+            </section>
+
             {/* Monthly Cashflow Chart */}
             <section className="kanz-card rounded-3xl p-5">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-base font-bold">{t.analytics.monthlyCashflow}</h2>
-                <div className="inline-flex rounded-xl bg-[var(--bg-muted)] p-1">
-                  <button
-                    type="button"
-                    onClick={() => setRangeMode("active")}
-                    className={cn(
-                      "min-h-[34px] rounded-lg px-3 py-1 text-xs font-bold transition",
-                      rangeMode === "active"
-                        ? "bg-[var(--bg-card)] text-[var(--text-primary)] shadow-2xs"
-                        : "text-[var(--text-secondary)]"
-                    )}
-                  >
-                    {isAr ? "الأشهر النشطة" : "Active"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRangeMode("6m")}
-                    className={cn(
-                      "min-h-[34px] rounded-lg px-3 py-1 text-xs font-bold transition",
-                      rangeMode === "6m"
-                        ? "bg-[var(--bg-card)] text-[var(--text-primary)] shadow-2xs"
-                        : "text-[var(--text-secondary)]"
-                    )}
-                  >
-                    {isAr ? "آخر 6 أشهر" : "Last 6 Months"}
-                  </button>
-                </div>
+                {!hasCustomDateRange && (
+                  <div className="inline-flex rounded-xl bg-[var(--bg-muted)] p-1">
+                    <button
+                      type="button"
+                      onClick={() => setRangeMode("active")}
+                      className={cn(
+                        "min-h-[34px] rounded-lg px-3 py-1 text-xs font-bold transition",
+                        rangeMode === "active"
+                          ? "bg-[var(--bg-card)] text-[var(--text-primary)] shadow-2xs"
+                          : "text-[var(--text-secondary)]"
+                      )}
+                    >
+                      {isAr ? "الأشهر النشطة" : "Active"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRangeMode("6m")}
+                      className={cn(
+                        "min-h-[34px] rounded-lg px-3 py-1 text-xs font-bold transition",
+                        rangeMode === "6m"
+                          ? "bg-[var(--bg-card)] text-[var(--text-primary)] shadow-2xs"
+                          : "text-[var(--text-secondary)]"
+                      )}
+                    >
+                      {isAr ? "آخر 6 أشهر" : "Last 6 Months"}
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className="h-68 w-full" style={{ minHeight: 260 }} dir="ltr">

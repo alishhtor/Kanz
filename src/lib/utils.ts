@@ -92,7 +92,8 @@ export function triggerHaptic(durationMs = 8): void {
 export function formatLiveMathInput(raw: string): string {
   const normalized = raw
     .replace(/,/g, "")
-    .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)));
+    .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+    .replace(/−/g, "-");
   return normalized.replace(/\d+(?:\.\d*)?/g, (match) => {
     const [intPart, decPart] = match.split(".");
     const formattedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
@@ -125,7 +126,10 @@ export function evaluateSafeMath(expression: string): number | null {
     .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
     .replace(/×/g, "*")
     .replace(/÷/g, "/")
-    .replace(/\s+/g, "");
+    .replace(/−/g, "-")
+    .replace(/\s+/g, "")
+    // إزالة أي عامل متروك في النهاية أثناء الكتابة (مثل "25000+") لحساب الناتج الجزئي بأمان
+    .replace(/[+\-*/]+$/, "");
 
   if (!cleaned || !/^[0-9+\-*/.()]+$/.test(cleaned)) {
     return null;
