@@ -32,6 +32,8 @@ import type { CurrencyCode, Transaction, TransactionType } from "@/types/kanz";
 export interface QuickAddTriggerOptions {
   type?: TransactionType;
   contactId?: string;
+  walletId?: string;
+  categoryId?: string;
   amount?: number;
   currency?: CurrencyCode;
   title?: string;

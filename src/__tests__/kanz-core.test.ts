@@ -31,6 +31,11 @@ import {
   getPasswordStrength,
 } from "@/lib/utils";
 import { getSmartAvatarInitial } from "@/components/ui/CategoryIcon";
+import {
+  getBalanceSummaryCopy,
+  getDebtEntryWording,
+  getLedgerPerspectiveMeta,
+} from "@/lib/finance/debt-wording";
 import type { Contact, Transaction, Wallet } from "@/types/kanz";
 
 describe("Kanz Zero-Knowledge AES-256-GCM Crypto Engine", () => {
@@ -318,5 +323,89 @@ describe("Kanz Multi-Currency Wallet & Debt Ledger Engine", () => {
     expect(getSmartAvatarInitial("مؤسسة دجلة")).toBe("د");
     expect(getSmartAvatarInitial("أحمد عبد الله")).toBe("أ");
     expect(getSmartAvatarInitial("Ali Trading")).toBe("AT");
+  });
+
+  it("generates unambiguous dual-perspective wording for owner, individual client, and company client without +/- signs", () => {
+    const ownerMeta = getLedgerPerspectiveMeta({
+      perspective: "owner",
+      contactKind: "company",
+      contactName: "شركة النور",
+      ownerName: "علي للتجارة",
+      language: "ar",
+    });
+    expect(ownerMeta.debitCol).toBe("عليه");
+    expect(ownerMeta.creditCol).toBe("له");
+
+    const clientIndMeta = getLedgerPerspectiveMeta({
+      perspective: "client",
+      contactKind: "individual",
+      contactName: "أحمد",
+      ownerName: "علي للتجارة",
+      language: "ar",
+    });
+    expect(clientIndMeta.pageTitle).toBe("كشف حسابك لدى علي للتجارة");
+    expect(clientIndMeta.debitCol).toBe("عليك");
+    expect(clientIndMeta.creditCol).toBe("لك");
+
+    const clientCompMeta = getLedgerPerspectiveMeta({
+      perspective: "client",
+      contactKind: "company",
+      contactName: "شركة النور",
+      ownerName: "علي للتجارة",
+      language: "ar",
+    });
+    expect(clientCompMeta.pageTitle).toBe("كشف حساب شركة النور — لدى علي للتجارة");
+    expect(clientCompMeta.debitCol).toBe("على الشركة");
+    expect(clientCompMeta.creditCol).toBe("للشركة");
+
+    // العميل مدين للمالك بـ 450$
+    const compClientBal = getBalanceSummaryCopy(450, "USD", {
+      perspective: "client",
+      contactKind: "company",
+      contactName: "شركة النور",
+      ownerName: "علي للتجارة",
+      language: "ar",
+    });
+    expect(compClientBal.badge).toBe("رصيد مستحق على الشركة");
+    expect(compClientBal.detail).toContain("شركة النور");
+    expect(compClientBal.detail).toContain("علي للتجارة");
+    expect(compClientBal.detail).not.toContain("+");
+    expect(compClientBal.detail).not.toContain("-");
+
+    // حركة سداد من العميل بعد دين سابق 650$ (الرصيد يصبح 450$)
+    const paymentWording = getDebtEntryWording({
+      type: "debt_received",
+      amount: 200,
+      runningBalance: 450,
+      perspective: "client",
+      contactKind: "company",
+      ownerName: "علي للتجارة",
+      language: "ar",
+    });
+    expect(paymentWording.label).toBe("دفعة سداد من الشركة");
+
+    // حركة توريد من مورد (الرصيد السابق 0، الرصيد يصبح -500$)
+    const supplierCredit = getDebtEntryWording({
+      type: "debt_received",
+      amount: 500,
+      runningBalance: -500,
+      perspective: "owner",
+      contactKind: "company",
+      ownerName: "علي للتجارة",
+      language: "ar",
+    });
+    expect(supplierCredit.label).toBe("قيد له (عليك)");
+
+    // سداد المالك للمورد (الرصيد السابق -500$، يدفع 200$ فيصبح -300$)
+    const ownerRepay = getDebtEntryWording({
+      type: "debt_given",
+      amount: 200,
+      runningBalance: -300,
+      perspective: "owner",
+      contactKind: "company",
+      ownerName: "علي للتجارة",
+      language: "ar",
+    });
+    expect(ownerRepay.label).toBe("سداد منك له");
   });
 });

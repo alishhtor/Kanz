@@ -17,17 +17,22 @@ import {
   importKeyFromBase64Url,
 } from "@/lib/crypto/vault-crypto";
 import { formatMoney } from "@/lib/finance/ledger-engine";
+import {
+  getBalanceSummaryCopy,
+  getLedgerPerspectiveMeta,
+} from "@/lib/finance/debt-wording";
 import { getTranslations } from "@/lib/i18n/translations";
-import { BiDiSafeText, ContactAvatar } from "@/components/ui/CategoryIcon";
+import { ContactAvatar } from "@/components/ui/CategoryIcon";
 import { DateRangeFilter } from "@/components/ui/DateRangeFilter";
 import { KanzLogo } from "@/components/ui/KanzLogo";
 import { PrintableStatement } from "@/components/statement/PrintableStatement";
+import { ClassicDebtLedgerTable } from "@/components/statement/ClassicDebtLedgerTable";
 import {
   fetchSharedLedgerCiphertext,
   subscribeToSharedLedger,
   type StoredSharedRecord,
 } from "@/lib/sync/supabase-sync";
-import { cn, formatDateTime, formatShortDate } from "@/lib/utils";
+import { cn, formatDateTime } from "@/lib/utils";
 import type { AppLanguage, CurrencyCode, SharedLedgerPayload } from "@/types/kanz";
 
 export default function SharedLiveLedgerPage() {
@@ -53,11 +58,17 @@ export default function SharedLiveLedgerPage() {
     html.lang = lang;
     html.dir = lang === "ar" ? "rtl" : "ltr";
     document.title = ledger
-      ? `${isAr ? "كشف حساب" : "Statement"} — ${ledger.contactName}`
+      ? getLedgerPerspectiveMeta({
+          perspective: "client",
+          contactKind: ledger.contactKind,
+          contactName: ledger.contactName,
+          ownerName: ledger.ownerName,
+          language: lang,
+        }).pageTitle
       : t.appTitle;
     if (dark) html.classList.add("dark");
     else html.classList.remove("dark");
-  }, [lang, dark, t.appTitle, ledger, isAr]);
+  }, [lang, dark, t.appTitle, ledger]);
 
   const decryptRecord = useCallback(async (record: StoredSharedRecord | null) => {
     if (!record || !record.is_active) {
@@ -165,17 +176,28 @@ export default function SharedLiveLedgerPage() {
     );
   }
 
+  const perspectiveInput = {
+    perspective: "client" as const,
+    contactKind: ledger.contactKind,
+    contactName: ledger.contactName,
+    ownerName: ledger.ownerName,
+    language: lang,
+  };
+  const meta = getLedgerPerspectiveMeta(perspectiveInput);
+
   const nonZeroBalances = (
     Object.entries(ledger.balancesByCurrency) as [CurrencyCode, number][]
   ).filter(([, v]) => Math.abs(v) > 0.001);
 
   return (
     <div className="min-h-screen bg-[var(--bg-page)] text-[var(--text-primary)]">
-      {/* A4 Compact Print Table (يظهر فقط عند الطباعة) */}
+      {/* A4 Classic 5-Column Print Table */}
       <PrintableStatement
         perspective="client"
+        contactKind={ledger.contactKind}
         ownerName={ledger.ownerName}
         contactName={ledger.contactName}
+        contactPhone={ledger.phone}
         entries={filteredEntries}
         balancesByCurrency={ledger.balancesByCurrency}
         dateFrom={dateFrom}
@@ -184,7 +206,7 @@ export default function SharedLiveLedgerPage() {
       />
 
       {/* Clean Minimal Client View */}
-      <div className="no-print animate-kanz-fade mx-auto max-w-3xl px-4 py-5 sm:px-6">
+      <div className="no-print animate-kanz-fade mx-auto max-w-4xl px-4 py-5 sm:px-6">
         {/* Minimal Top Bar */}
         <header className="mb-5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
@@ -227,15 +249,15 @@ export default function SharedLiveLedgerPage() {
           </div>
         </header>
 
-        {/* Focused Client Balance Summary — واضح تماماً للزبون: عليك أم لك */}
+        {/* Explicit Dual-Perspective Client Summary Card (فرد مقابل شركة) */}
         <section className="kanz-card mb-5 rounded-[1.75rem] p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <ContactAvatar name={ledger.contactName} kind={ledger.contactKind} size="md" />
               <div>
-                <h1 className="text-lg font-bold sm:text-xl">{ledger.contactName}</h1>
+                <h1 className="text-base font-bold sm:text-xl">{meta.pageTitle}</h1>
                 {lastUpdated && (
-                  <p className="text-[11px] text-[var(--text-secondary)]">
+                  <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
                     {isAr ? "آخر تحديث:" : "Updated:"} {formatDateTime(lastUpdated, lang)}
                   </p>
                 )}
@@ -245,16 +267,20 @@ export default function SharedLiveLedgerPage() {
 
           <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
             {nonZeroBalances.length === 0 ? (
-              <div className="col-span-full flex items-center justify-center gap-2 rounded-2xl border border-emerald-500/25 bg-emerald-500/10 p-4 text-emerald-700 dark:text-emerald-300">
-                <CheckCircle2 className="h-5 w-5" />
-                <p className="text-sm font-bold">
-                  {isAr ? "حسابك مسدّد بالكامل (0)" : "Your account is fully settled (0)"}
-                </p>
+              <div className="col-span-full flex items-center gap-3 rounded-2xl border border-emerald-500/25 bg-emerald-500/10 p-4 text-emerald-700 dark:text-emerald-300">
+                <CheckCircle2 className="h-5 w-5 shrink-0" />
+                <div>
+                  <p className="text-sm font-bold">
+                    {getBalanceSummaryCopy(0, "IQD", perspectiveInput).badge}
+                  </p>
+                  <p className="text-xs opacity-85">
+                    {getBalanceSummaryCopy(0, "IQD", perspectiveInput).detail}
+                  </p>
+                </div>
               </div>
             ) : (
               nonZeroBalances.map(([curr, val]) => {
-                // val > 0 في كشف المالك يعني للمالك عند الزبون => بالنسبة للزبون: «عليك (مطلوب منك)»
-                // val < 0 في كشف المالك يعني على المالك للزبون => بالنسبة للزبون: «لك (رصيدك الدائن)»
+                const summary = getBalanceSummaryCopy(val, curr, perspectiveInput);
                 const clientOwes = val > 0;
                 return (
                   <div
@@ -262,47 +288,33 @@ export default function SharedLiveLedgerPage() {
                     className={cn(
                       "rounded-2xl border p-4",
                       clientOwes
-                        ? "border-rose-500/30 bg-rose-500/10"
+                        ? "border-amber-500/30 bg-amber-500/10"
                         : "border-emerald-500/30 bg-emerald-500/10"
                     )}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span
-                        className={cn(
-                          "rounded-lg px-2.5 py-0.5 text-xs font-bold",
-                          clientOwes
-                            ? "bg-rose-500/20 text-rose-700 dark:text-rose-300"
-                            : "bg-emerald-500/20 text-emerald-700 dark:text-emerald-300"
-                        )}
-                      >
-                        {clientOwes
-                          ? isAr
-                            ? "عليك (مطلوب منك)"
-                            : "You Owe"
-                          : isAr
-                            ? "لك (رصيدك الدائن)"
-                            : "Owed to You"}
-                      </span>
-                      <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
-                        {clientOwes
-                          ? isAr
-                            ? `لصالح ${ledger.ownerName}`
-                            : `to ${ledger.ownerName}`
-                          : isAr
-                            ? `عند ${ledger.ownerName}`
-                            : `from ${ledger.ownerName}`}
-                      </span>
-                    </div>
+                    <span
+                      className={cn(
+                        "inline-block rounded-lg px-2.5 py-0.5 text-xs font-bold",
+                        clientOwes
+                          ? "bg-amber-500/20 text-amber-900 dark:text-amber-300"
+                          : "bg-emerald-500/20 text-emerald-800 dark:text-emerald-300"
+                      )}
+                    >
+                      {summary.badge}
+                    </span>
                     <p
                       dir="ltr"
                       className={cn(
-                        "tabular-nums mt-2.5 text-2xl font-bold",
+                        "tabular-nums mt-2 text-2xl font-bold",
                         clientOwes
-                          ? "text-rose-600 dark:text-rose-400"
+                          ? "text-amber-700 dark:text-amber-300"
                           : "text-emerald-600 dark:text-emerald-400"
                       )}
                     >
                       {formatMoney(Math.abs(val), curr, { language: lang })}
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+                      {summary.detail}
                     </p>
                   </div>
                 );
@@ -311,8 +323,8 @@ export default function SharedLiveLedgerPage() {
           </div>
         </section>
 
-        {/* Entries List + Date Range Filter */}
-        <section className="kanz-card rounded-3xl p-5">
+        {/* Classic Responsive Accounting Table + Date Range Filter */}
+        <section className="kanz-card rounded-3xl p-4 sm:p-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-bold">
               {isAr ? "الحركات" : "Transactions"} ({filteredEntries.length})
@@ -373,103 +385,15 @@ export default function SharedLiveLedgerPage() {
             />
           </div>
 
-          {filteredEntries.length === 0 ? (
-            <p className="py-10 text-center text-sm text-[var(--text-secondary)]">
-              {t.common.noData}
-            </p>
-          ) : (
-            <div className="divide-y divide-[var(--border-subtle)]">
-              {filteredEntries.map((entry) => {
-                // debt_given = المالك أعطى/سجل على الزبون => عليك
-                // debt_received = الزبون دفع/سدد => لك
-                const isOnClient = entry.type === "debt_given";
-                const rb = entry.runningBalance;
-                const rbLabel =
-                  Math.abs(rb) < 0.001
-                    ? isAr
-                      ? "مسدّد"
-                      : "Settled"
-                    : rb > 0
-                      ? isAr
-                        ? "عليك"
-                        : "You owe"
-                      : isAr
-                        ? "لك"
-                        : "Credit";
-
-                return (
-                  <div key={entry.id} className="flex items-start justify-between gap-3 py-3.5">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          className={cn(
-                            "rounded-lg px-2 py-0.5 text-[11px] font-bold",
-                            isOnClient
-                              ? "bg-rose-500/15 text-rose-700 dark:text-rose-300"
-                              : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                          )}
-                        >
-                          {isOnClient
-                            ? isAr
-                              ? "عليك"
-                              : "Charged"
-                            : isAr
-                              ? "لك (دفعة)"
-                              : "Paid"}
-                        </span>
-                        <span className="text-xs text-[var(--text-secondary)]">
-                          {formatShortDate(entry.date, lang)}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-sm font-bold">
-                        <BiDiSafeText text={entry.title} />
-                      </p>
-                      {entry.notes && (
-                        <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
-                          <BiDiSafeText text={entry.notes} />
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="shrink-0 text-end">
-                      <p className="text-sm font-bold">
-                        <bdi
-                          dir="ltr"
-                          className={cn(
-                            "tabular-nums inline-block [unicode-bidi:isolate]",
-                            isOnClient
-                              ? "text-rose-600 dark:text-rose-400"
-                              : "text-emerald-600 dark:text-emerald-400"
-                          )}
-                        >
-                          {formatMoney(entry.amount, entry.currency, { language: lang })}
-                        </bdi>
-                      </p>
-                      <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
-                        {isAr ? "الرصيد:" : "Bal:"}{" "}
-                        <strong
-                          className={cn(
-                            Math.abs(rb) < 0.001
-                              ? "text-emerald-600 dark:text-emerald-400"
-                              : rb > 0
-                                ? "text-rose-600 dark:text-rose-400"
-                                : "text-emerald-600 dark:text-emerald-400"
-                          )}
-                        >
-                          {rbLabel}
-                        </strong>{" "}
-                        {Math.abs(rb) >= 0.001 && (
-                          <bdi dir="ltr" className="tabular-nums inline-block [unicode-bidi:isolate]">
-                            {formatMoney(Math.abs(rb), entry.currency, { language: lang })}
-                          </bdi>
-                        )}
-                      </p>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          <ClassicDebtLedgerTable
+            perspective="client"
+            contactKind={ledger.contactKind}
+            contactName={ledger.contactName}
+            ownerName={ledger.ownerName}
+            entries={filteredEntries}
+            balancesByCurrency={ledger.balancesByCurrency}
+            language={lang}
+          />
         </section>
       </div>
     </div>

@@ -9,9 +9,7 @@ import {
   Clock,
   Download,
   HandCoins,
-  Pencil,
   Sparkles,
-  Trash2,
   TrendingDown,
   TrendingUp,
   Wallet as WalletIcon,
@@ -26,9 +24,9 @@ import {
   convertCurrency,
   formatMoney,
 } from "@/lib/finance/ledger-engine";
-import { BiDiSafeText, CategoryIcon, ContactAvatar } from "@/components/ui/CategoryIcon";
-import { cn, formatAccountCount, formatShortDate, todayIsoDate } from "@/lib/utils";
-import type { CurrencyCode, Transaction, TransactionType } from "@/types/kanz";
+import { ClassicTransactionsTable } from "@/components/transactions/ClassicTransactionsTable";
+import { cn, formatAccountCount } from "@/lib/utils";
+import type { CurrencyCode, TransactionType } from "@/types/kanz";
 
 export default function DashboardPage() {
   const {
@@ -104,36 +102,7 @@ export default function DashboardPage() {
     };
   }, [transactions, currentMonth, settings]);
 
-  const contactMap = useMemo(() => new Map(contacts.map((c) => [c.id, c])), [contacts]);
-  const categoryMap = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
-
-  const groupedRecent = useMemo(() => {
-    const recent = transactions.slice(0, 12);
-    const today = todayIsoDate();
-    const yDate = new Date();
-    yDate.setDate(yDate.getDate() - 1);
-    const yesterday = yDate.toISOString().slice(0, 10);
-
-    const groups = new Map<string, { label: string; items: Transaction[] }>();
-    for (const tx of recent) {
-      const key = tx.date;
-      if (!groups.has(key)) {
-        const label =
-          key === today
-            ? isAr
-              ? "اليوم"
-              : "Today"
-            : key === yesterday
-              ? isAr
-                ? "أمس"
-                : "Yesterday"
-              : formatShortDate(key, lang);
-        groups.set(key, { label, items: [] });
-      }
-      groups.get(key)!.items.push(tx);
-    }
-    return Array.from(groups.entries());
-  }, [transactions, isAr, lang]);
+  const recentTransactions = useMemo(() => transactions.slice(0, 15), [transactions]);
 
   const activeWallets = useMemo(() => wallets.filter((w) => !w.isArchived), [wallets]);
   const displayHeroAmount = heroMode === "liquidity" ? totalLiquidityInBase : trueNetWorth;
@@ -463,8 +432,8 @@ export default function DashboardPage() {
           </div>
         </section>
 
-        {/* Date-Grouped Recent Transactions Timeline */}
-        <section className="kanz-card rounded-3xl p-5">
+        {/* Classic Responsive Recent Transactions Ledger */}
+        <section className="kanz-card rounded-3xl p-4 sm:p-5">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-base font-bold">{t.dashboard.recentTransactions}</h2>
             <Link
@@ -475,7 +444,7 @@ export default function DashboardPage() {
             </Link>
           </div>
 
-          {groupedRecent.length === 0 ? (
+          {recentTransactions.length === 0 ? (
             <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-subtle)] py-10 text-center">
               <Sparkles className="mb-2.5 h-8 w-8 text-emerald-500/60" />
               <p className="max-w-xs text-sm font-semibold">{t.dashboard.welcomeHint}</p>
@@ -499,109 +468,27 @@ export default function DashboardPage() {
               </div>
             </div>
           ) : (
-            <div className="space-y-4">
-              {groupedRecent.map(([dateKey, group]) => (
-                <div key={dateKey}>
-                  <p className="mb-2 text-[11px] font-bold text-[var(--text-secondary)]">
-                    {group.label}
-                  </p>
-                  <div className="divide-y divide-[var(--border-subtle)] rounded-2xl bg-[var(--bg-muted)]/35 px-3">
-                    {group.items.map((tx) => {
-                      const contact = tx.contactId ? contactMap.get(tx.contactId) : undefined;
-                      const category = tx.categoryId ? categoryMap.get(tx.categoryId) : undefined;
-                      const isPositive = tx.type === "income" || tx.type === "debt_received";
-                      const isTransfer = tx.type === "transfer";
-
-                      return (
-                        <div
-                          key={tx.id}
-                          className="group flex items-center justify-between gap-2 py-2.5"
-                        >
-                          <button
-                            type="button"
-                            onClick={() => openQuickAddRef.current?.({ editTx: tx })}
-                            aria-label={`${tx.title} — ${contact ? contact.name : category ? (isAr ? category.nameAr : category.nameEn) : t.tx[tx.type]}`}
-                            className="flex min-h-[46px] min-w-0 flex-1 items-center gap-3 text-start"
-                          >
-                            {contact ? (
-                              <ContactAvatar name={contact.name} kind={contact.kind} size="sm" />
-                            ) : (
-                              <div
-                                aria-hidden="true"
-                                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white"
-                                style={{
-                                  backgroundColor: isTransfer
-                                    ? "#4F46E5"
-                                    : category?.color || (isPositive ? "#059669" : "#E11D48"),
-                                }}
-                              >
-                                {isTransfer ? (
-                                  <ArrowLeftRight className="h-4 w-4" />
-                                ) : (
-                                  <CategoryIcon name={category?.icon} className="h-4 w-4" />
-                                )}
-                              </div>
-                            )}
-
-                            <div className="min-w-0">
-                              <p className="truncate text-sm font-bold">
-                                <BiDiSafeText text={tx.title} />
-                              </p>
-                              <p className="truncate text-[11px] text-[var(--text-secondary)]">
-                                {contact
-                                  ? contact.name
-                                  : category
-                                    ? isAr
-                                      ? category.nameAr
-                                      : category.nameEn
-                                    : t.tx[tx.type]}
-                              </p>
-                            </div>
-                          </button>
-
-                          <div className="flex shrink-0 items-center gap-1">
-                            <span
-                              dir="ltr"
-                              className={cn(
-                                "tabular-nums inline-block text-sm font-bold [unicode-bidi:isolate]",
-                                isTransfer
-                                  ? "text-indigo-500"
-                                  : isPositive
-                                    ? "text-emerald-600 dark:text-emerald-400"
-                                    : "text-rose-600 dark:text-rose-400"
-                              )}
-                            >
-                              {hidden
-                                ? "••••••"
-                                : `${isTransfer ? "" : isPositive ? "+" : "-"}${formatMoney(tx.amount, tx.currency, { language: lang })}`}
-                            </span>
-                            {/* إظهار أزرار التعديل/الحذف بتباين عالٍ عند التحويم على الحاسوب */}
-                            <div className="hidden items-center gap-0.5 transition lg:flex lg:opacity-0 lg:group-focus-within:opacity-100 lg:group-hover:opacity-100">
-                              <button
-                                type="button"
-                                onClick={() => openQuickAddRef.current?.({ editTx: tx })}
-                                className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-600 transition hover:bg-[var(--bg-card)] hover:text-emerald-600 dark:text-slate-300 dark:hover:text-emerald-400"
-                                aria-label={`${t.common.edit}: ${tx.title}`}
-                              >
-                                <Pencil className="h-4 w-4" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => void deleteTransaction(tx.id)}
-                                className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-600 transition hover:bg-rose-500/15 hover:text-rose-600 dark:text-slate-300 dark:hover:text-rose-400"
-                                aria-label={`${t.common.delete}: ${tx.title}`}
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-            </div>
+            <ClassicTransactionsTable
+              transactions={recentTransactions}
+              wallets={wallets}
+              contacts={contacts}
+              categories={categories}
+              settings={settings}
+              t={t}
+              onEditTx={(tx) => openQuickAddRef.current?.({ editTx: tx })}
+              onDuplicateTx={(tx) =>
+                openQuickAddRef.current?.({
+                  type: tx.type,
+                  walletId: tx.walletId,
+                  categoryId: tx.categoryId,
+                  contactId: tx.contactId,
+                  amount: tx.amount,
+                  currency: tx.currency,
+                  title: tx.title,
+                })
+              }
+              onDeleteTx={(id) => void deleteTransaction(id)}
+            />
           )}
         </section>
       </div>

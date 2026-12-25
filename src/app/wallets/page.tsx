@@ -5,7 +5,6 @@ import {
   Banknote,
   Building,
   CreditCard,
-  Pencil,
   Plus,
   Search,
   Trash2,
@@ -21,16 +20,17 @@ import {
   formatMoney,
 } from "@/lib/finance/ledger-engine";
 import { ConfirmSheet } from "@/components/ui/ConfirmSheet";
-import { BiDiSafeText, CategoryIcon, CurrencyBadge } from "@/components/ui/CategoryIcon";
+import { CategoryIcon, CurrencyBadge } from "@/components/ui/CategoryIcon";
 import { DateRangeFilter } from "@/components/ui/DateRangeFilter";
 import { ModalDialog } from "@/components/ui/ModalDialog";
+import { ClassicTransactionsTable } from "@/components/transactions/ClassicTransactionsTable";
 import {
   ALL_CURRENCY_CODES,
   CURRENCIES,
   type CurrencyCode,
   type WalletType,
 } from "@/types/kanz";
-import { cn, formatShortDate } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 
 const WALLET_COLORS = [
   { hex: "#059669", labelAr: "أخضر زمردي", labelEn: "Emerald" },
@@ -44,6 +44,7 @@ const WALLET_COLORS = [
 export default function WalletsPage() {
   const {
     wallets,
+    contacts,
     transactions,
     categories,
     budgets,
@@ -87,7 +88,6 @@ export default function WalletsPage() {
   );
 
   const categoryMap = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
-  const walletMap = useMemo(() => new Map(wallets.map((w) => [w.id, w])), [wallets]);
 
   const filteredTxs = useMemo(() => {
     return transactions.filter((tx) => {
@@ -211,9 +211,25 @@ export default function WalletsPage() {
                 <h3 className="mt-4 text-sm font-bold">{w.name}</h3>
                 <p className="text-xs text-[var(--text-secondary)]">{t.wallets.types[w.type]}</p>
 
-                <p className="tabular-nums mt-3 text-2xl font-bold tracking-tight" dir="ltr">
-                  {formatMoney(balance, w.currency, { hidden, language: lang })}
-                </p>
+                <div className="mt-3 flex items-center justify-between gap-2">
+                  <p className="tabular-nums text-2xl font-bold tracking-tight" dir="ltr">
+                    {formatMoney(balance, w.currency, { hidden, language: lang })}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openQuickAddRef.current?.({
+                        type: "expense",
+                        walletId: w.id,
+                        currency: w.currency,
+                      })
+                    }
+                    aria-label={`${t.tx.quickAddTitle}: ${w.name}`}
+                    className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/12 text-emerald-700 transition hover:bg-emerald-600 hover:text-white dark:text-emerald-300"
+                  >
+                    <Plus className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
             );
           })}
@@ -359,77 +375,28 @@ export default function WalletsPage() {
               {t.common.noData}
             </div>
           ) : (
-            <div className="divide-y divide-[var(--border-subtle)]">
-              {filteredTxs.map((tx) => {
-                const wallet = tx.walletId ? walletMap.get(tx.walletId) : undefined;
-                const cat = tx.categoryId ? categoryMap.get(tx.categoryId) : undefined;
-                const isPositive = tx.type === "income" || tx.type === "debt_received";
-                return (
-                  <div key={tx.id} className="group flex items-center justify-between gap-2 py-2.5">
-                    <button
-                      type="button"
-                      onClick={() => openQuickAddRef.current?.({ editTx: tx })}
-                      aria-label={`${tx.title} — ${t.tx[tx.type]}`}
-                      className="flex min-h-[46px] min-w-0 flex-1 items-center gap-3 text-start"
-                    >
-                      <span
-                        aria-hidden="true"
-                        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white"
-                        style={{
-                          backgroundColor: cat?.color || (isPositive ? "#059669" : "#E11D48"),
-                        }}
-                      >
-                        <CategoryIcon name={cat?.icon} className="h-4 w-4" />
-                      </span>
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-bold">
-                          <BiDiSafeText text={tx.title} />
-                        </p>
-                        <p className="truncate text-xs text-[var(--text-secondary)]">
-                          {formatShortDate(tx.date, lang)} • {t.tx[tx.type]}
-                          {wallet ? ` • ${wallet.name}` : ""}
-                        </p>
-                      </div>
-                    </button>
-                    <div className="flex shrink-0 items-center gap-1">
-                      <span
-                        dir="ltr"
-                        className={cn(
-                          "tabular-nums inline-block text-sm font-bold [unicode-bidi:isolate]",
-                          tx.type === "transfer"
-                            ? "text-indigo-500"
-                            : isPositive
-                              ? "text-emerald-600 dark:text-emerald-400"
-                              : "text-rose-600 dark:text-rose-400"
-                        )}
-                      >
-                        {hidden
-                          ? "••••••"
-                          : `${tx.type === "transfer" ? "" : isPositive ? "+" : "-"}${formatMoney(tx.amount, tx.currency, { language: lang })}`}
-                      </span>
-                      <div className="hidden items-center gap-0.5 transition lg:flex lg:opacity-0 lg:group-focus-within:opacity-100 lg:group-hover:opacity-100">
-                        <button
-                          type="button"
-                          onClick={() => openQuickAddRef.current?.({ editTx: tx })}
-                          aria-label={`${t.common.edit}: ${tx.title}`}
-                          className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-600 hover:bg-[var(--bg-muted)] hover:text-emerald-600 dark:text-slate-300 dark:hover:text-emerald-400"
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => void deleteTransaction(tx.id)}
-                          aria-label={`${t.common.delete}: ${tx.title}`}
-                          className="flex h-10 w-10 items-center justify-center rounded-xl text-slate-600 hover:bg-rose-500/15 hover:text-rose-600 dark:text-slate-300 dark:hover:text-rose-400"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+            <ClassicTransactionsTable
+              transactions={filteredTxs}
+              wallets={wallets}
+              contacts={contacts}
+              categories={categories}
+              settings={settings}
+              t={t}
+              showSummaryStrip
+              onEditTx={(tx) => openQuickAddRef.current?.({ editTx: tx })}
+              onDuplicateTx={(tx) =>
+                openQuickAddRef.current?.({
+                  type: tx.type,
+                  walletId: tx.walletId,
+                  categoryId: tx.categoryId,
+                  contactId: tx.contactId,
+                  amount: tx.amount,
+                  currency: tx.currency,
+                  title: tx.title,
+                })
+              }
+              onDeleteTx={(id) => void deleteTransaction(id)}
+            />
           )}
         </section>
       </div>
